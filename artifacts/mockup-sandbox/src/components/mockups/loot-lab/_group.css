@@ -1,0 +1,149 @@
+@import url("https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@400;500;600;700&family=Inter:wght@400;500;600;700&display=swap");
+
+.loot-preview {
+  --loot-bg: #0e0f1a;
+  --loot-pink: #ff2e88;
+  --loot-cyan: #2ee6d6;
+  --loot-card: #181a2b;
+  --loot-text: #f5f5fa;
+  --loot-muted: #9a9cb5;
+  min-height: 100dvh;
+  overflow: hidden;
+  background: var(--loot-bg);
+  color: var(--loot-text);
+  font-family: "Inter", sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.loot-preview * { box-sizing: border-box; }
+.loot-preview a { color: inherit; text-decoration: none; }
+.loot-shell { max-width: 1200px; margin: 0 auto; padding: 0 48px; }
+.loot-header {
+  height: 88px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid rgba(154, 156, 181, .13);
+}
+.loot-brand { display: inline-flex; align-items: center; gap: 11px; }
+.loot-brand-mark { position: relative; display: flex; align-items: end; gap: 2px; height: 24px; width: 25px; }
+.loot-brand-mark span { display: block; width: 6px; border: 1px solid var(--loot-pink); transform: skewY(-28deg); }
+.loot-brand-mark span:nth-child(1) { height: 12px; opacity: .65; }
+.loot-brand-mark span:nth-child(2) { height: 18px; opacity: .82; }
+.loot-brand-mark span:nth-child(3) { height: 24px; background: var(--loot-pink); }
+.loot-brand-name { font-family: "Chakra Petch", sans-serif; font-size: 20px; font-weight: 700; letter-spacing: .065em; }
+.loot-brand-name span { color: var(--loot-pink); }
+.loot-nav { display: flex; align-items: center; gap: 19px; color: var(--loot-muted); font-size: 11px; letter-spacing: .025em; }
+.loot-nav a, .loot-header-link { transition: color .18s ease; }
+.loot-nav a:hover, .loot-header-link:hover { color: var(--loot-cyan); }
+.loot-nav-divider { height: 14px; width: 1px; background: rgba(154, 156, 181, .28); }
+.loot-location { display: flex; align-items: center; gap: 8px; color: var(--loot-text); font-family: "Chakra Petch", sans-serif; font-size: 10px; letter-spacing: .11em; }
+.loot-location i { width: 6px; height: 6px; border-radius: 50%; background: var(--loot-cyan); }
+.loot-header-link { display: inline-flex; align-items: center; gap: 10px; font-size: 11px; color: var(--loot-text); }
+
+.loot-hero {
+  min-height: 542px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  position: relative;
+  border-bottom: 1px solid rgba(154, 156, 181, .13);
+}
+.loot-hero-copy { z-index: 1; padding: 62px 0 58px; }
+.loot-eyebrow { display: flex; align-items: center; gap: 10px; color: var(--loot-muted); font-family: "Chakra Petch", sans-serif; font-size: 10px; letter-spacing: .16em; }
+.loot-eyebrow b { color: var(--loot-pink); font-size: 15px; font-weight: 400; }
+.loot-hero h1 { margin: 25px 0 20px; font-family: "Chakra Petch", sans-serif; font-size: clamp(54px, 6.2vw, 80px); font-weight: 700; line-height: .98; letter-spacing: -.055em; }
+.loot-hero h1 em { color: var(--loot-pink); font-style: normal; }
+.loot-slogan { margin: 0; color: var(--loot-text); font-family: "Chakra Petch", sans-serif; font-size: 20px; font-weight: 500; line-height: 1.45; letter-spacing: -.015em; }
+.loot-mobile-break { display: none; }
+.loot-description { max-width: 350px; margin: 15px 0 25px; color: var(--loot-muted); font-size: 12px; line-height: 1.8; }
+.loot-cta { display: inline-flex; min-width: 174px; height: 48px; align-items: center; justify-content: space-between; gap: 22px; padding: 0 7px 0 18px; background: var(--loot-pink); color: #160c17 !important; font-family: "Chakra Petch", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: .1em; transition: transform .2s ease, box-shadow .2s ease; }
+.loot-cta:hover { transform: translateY(-2px); box-shadow: 0 0 22px rgba(255, 46, 136, .32); }
+.loot-cta-icon { width: 34px; height: 34px; display: grid; place-items: center; background: rgba(14, 15, 26, .15); }
+.loot-hero-footnote { margin-top: 38px; display: flex; align-items: center; gap: 10px; color: var(--loot-muted); font-family: "Chakra Petch", sans-serif; font-size: 9px; letter-spacing: .12em; }
+.loot-footnote-line { width: 27px; height: 1px; background: var(--loot-cyan); }
+
+.loot-art { min-height: 450px; position: relative; display: grid; place-items: center; isolation: isolate; }
+.loot-art-grid { position: absolute; inset: 0 -48px 0 0; z-index: -2; opacity: .045; background-image: linear-gradient(rgba(245,245,250,.8) 1px, transparent 1px), linear-gradient(90deg, rgba(245,245,250,.8) 1px, transparent 1px); background-size: 44px 44px; mask-image: linear-gradient(90deg, transparent, black 18%, black 84%, transparent); }
+.loot-art::before { content: ""; position: absolute; z-index: -1; width: 310px; height: 310px; border-radius: 50%; background: radial-gradient(circle, rgba(255,46,136,.105), rgba(255,46,136,.025) 40%, transparent 70%); }
+.loot-art-index { position: absolute; top: 36px; right: 2px; display: flex; gap: 18px; color: rgba(154,156,181,.72); font-family: "Chakra Petch", sans-serif; font-size: 9px; letter-spacing: .12em; }
+.loot-orbit { position: absolute; border: 1px solid rgba(46,230,214,.2); border-radius: 50%; transform: rotate(-29deg); }
+.loot-orbit-one { width: 335px; height: 126px; }
+.loot-orbit-two { width: 392px; height: 165px; border-color: rgba(154,156,181,.13); transform: rotate(44deg); }
+.loot-form { position: relative; width: 220px; height: 224px; transform: rotate(-8deg) skewY(1deg); filter: drop-shadow(0 20px 18px rgba(0,0,0,.38)); }
+.loot-form-top { position: absolute; z-index: 4; left: 13px; top: 0; width: 194px; height: 62px; background: linear-gradient(135deg, #ff5aa0, #c91867); clip-path: polygon(0 40%, 50% 0, 100% 37%, 50% 100%); }
+.loot-form-notch { position: absolute; left: 50%; top: 16px; width: 28px; height: 14px; transform: translateX(-50%) skewY(-25deg); border: 1px solid rgba(14,15,26,.38); }
+.loot-form-dot { position: absolute; top: 22px; right: 39px; width: 5px; height: 5px; background: var(--loot-cyan); border-radius: 50%; }
+.loot-form-face { position: absolute; top: 29px; left: 13px; z-index: 3; width: 194px; height: 167px; background: linear-gradient(145deg, #24263c, #17192a 76%); clip-path: polygon(0 0, 50% 27%, 100% 0, 100% 62%, 50% 100%, 0 62%); }
+.loot-form-glyph { position: absolute; left: 50%; top: 45px; transform: translateX(-50%); color: var(--loot-cyan); opacity: .83; }
+.loot-form-label { position: absolute; left: 24px; top: 69px; color: rgba(245,245,250,.68); font-family: "Chakra Petch", sans-serif; font-size: 9px; font-weight: 600; line-height: 1.25; letter-spacing: .14em; }
+.loot-form-layer { position: absolute; z-index: 2; left: 13px; width: 194px; height: 44px; background: #22243a; clip-path: polygon(0 0, 50% 38%, 100% 0, 100% 37%, 50% 100%, 0 37%); }
+.loot-layer-a { top: 150px; border-bottom: 1px solid var(--loot-pink); }
+.loot-layer-b { top: 170px; background: #1e2035; }
+.loot-layer-c { top: 190px; height: 34px; background: #17192a; }
+.loot-art-callout { position: absolute; right: 2px; bottom: 93px; display: grid; grid-template-columns: 6px auto 32px; align-items: center; gap: 9px; color: var(--loot-muted); font-family: "Chakra Petch", sans-serif; font-size: 8px; line-height: 1.5; letter-spacing: .09em; }
+.loot-callout-dot { width: 5px; height: 5px; background: var(--loot-pink); border-radius: 50%; }
+.loot-callout-rule { width: 32px; height: 1px; background: rgba(154,156,181,.35); }
+.loot-art-coordinates { position: absolute; bottom: 36px; left: 4px; color: rgba(154,156,181,.75); font-family: "Chakra Petch", sans-serif; font-size: 9px; letter-spacing: .1em; }
+.loot-art-scroll { position: absolute; bottom: 34px; right: 2px; display: flex; align-items: center; gap: 8px; color: rgba(154,156,181,.75); font-family: "Chakra Petch", sans-serif; font-size: 8px; letter-spacing: .12em; }
+.loot-art-scroll svg { color: var(--loot-cyan); }
+
+.loot-proof { min-height: 126px; display: grid; grid-template-columns: 1.2fr 1fr 1fr 1fr .9fr; align-items: center; gap: 16px; border-bottom: 1px solid rgba(154,156,181,.13); }
+.loot-proof-intro { display: flex; flex-direction: column; gap: 7px; }
+.loot-proof-kicker { color: var(--loot-muted); font-family: "Chakra Petch", sans-serif; font-size: 8px; letter-spacing: .14em; }
+.loot-proof-title { font-family: "Chakra Petch", sans-serif; font-size: 16px; font-weight: 600; line-height: 1.17; }
+.loot-proof-item { display: flex; align-items: center; gap: 11px; }
+.loot-proof-icon { width: 35px; height: 35px; flex: 0 0 auto; display: grid; place-items: center; color: var(--loot-pink); background: rgba(255,46,136,.08); border: 1px solid rgba(255,46,136,.18); }
+.loot-icon-cyan { color: var(--loot-cyan); background: rgba(46,230,214,.06); border-color: rgba(46,230,214,.16); }
+.loot-proof-item > span:last-child { display: flex; flex-direction: column; gap: 4px; }
+.loot-proof-item b { font-family: "Chakra Petch", sans-serif; font-size: 11px; font-weight: 600; }
+.loot-proof-item small { color: var(--loot-muted); font-size: 9px; white-space: nowrap; }
+.loot-proof-end { justify-self: end; color: var(--loot-muted); font-family: "Chakra Petch", sans-serif; font-size: 8px; line-height: 1.6; letter-spacing: .1em; text-align: right; }
+.loot-proof-end span { color: var(--loot-pink); font-size: 15px; vertical-align: -2px; }
+.loot-footer { height: 57px; display: flex; align-items: center; justify-content: space-between; color: rgba(154,156,181,.72); font-family: "Chakra Petch", sans-serif; font-size: 8px; letter-spacing: .1em; }
+.loot-footer i { color: var(--loot-pink); font-style: normal; }
+.loot-footer-level b { color: var(--loot-cyan); font-weight: 400; }
+
+@media (max-width: 900px) {
+  .loot-shell { padding: 0 32px; }
+  .loot-hero { grid-template-columns: .95fr 1.05fr; min-height: 505px; }
+  .loot-hero h1 { font-size: clamp(54px, 7.5vw, 70px); }
+  .loot-art-grid { right: -32px; }
+  .loot-proof { grid-template-columns: 1.05fr 1fr 1fr; padding: 24px 0; row-gap: 22px; }
+  .loot-proof-end { display: none; }
+}
+@media (max-width: 620px) {
+  .loot-shell { padding: 0 22px; }
+  .loot-header { height: 72px; }
+  .loot-nav { display: none; }
+  .loot-header-link { font-size: 10px; }
+  .loot-hero { display: flex; flex-direction: column; align-items: stretch; min-height: auto; }
+  .loot-hero-copy { padding: 46px 0 10px; }
+  .loot-hero h1 { margin: 22px 0 16px; font-size: clamp(55px, 14vw, 76px); }
+  .loot-slogan { font-size: 18px; }
+  .loot-mobile-break { display: initial; }
+  .loot-description { max-width: 305px; font-size: 11px; }
+  .loot-hero-footnote { margin-top: 27px; }
+  .loot-art { min-height: 335px; margin: -6px -22px 0; }
+  .loot-art-grid { inset: 0; }
+  .loot-art-index { top: 25px; right: 24px; }
+  .loot-art::before { width: 250px; height: 250px; }
+  .loot-orbit-one { width: 290px; height: 110px; }
+  .loot-orbit-two { width: 330px; height: 136px; }
+  .loot-form { transform: scale(.88) rotate(-8deg); }
+  .loot-art-callout { right: 22px; bottom: 67px; }
+  .loot-art-coordinates { bottom: 25px; left: 23px; }
+  .loot-art-scroll { bottom: 23px; right: 22px; font-size: 7px; }
+  .loot-proof { grid-template-columns: 1fr 1fr; gap: 20px 10px; padding: 24px 0; }
+  .loot-proof-intro { grid-column: 1 / -1; flex-direction: row; align-items: end; justify-content: space-between; }
+  .loot-proof-title { text-align: right; font-size: 14px; }
+  .loot-proof-item { gap: 9px; }
+  .loot-proof-icon { width: 31px; height: 31px; }
+  .loot-proof-item b { font-size: 10px; }
+  .loot-proof-item small { font-size: 8px; white-space: normal; }
+  .loot-footer { height: auto; min-height: 58px; gap: 10px; font-size: 7px; }
+  .loot-footer > span:nth-child(2) { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .loot-preview *, .loot-preview *::before, .loot-preview *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
+}
