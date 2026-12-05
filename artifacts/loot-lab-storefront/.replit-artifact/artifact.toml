@@ -1,0 +1,28 @@
+kind = "web"
+previewPath = "/"
+title = "LOOT LAB"
+description = "A bold, playful storefront for locally made 3D-printed gamer and anime merch in Kuwait. Browse and customize original products, save favorites, manage a persistent local cart, and try a demo checkout with KNET or cash-on-delivery selection."
+version = "1.0.0"
+id = "artifacts/loot-lab-storefront"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 24008
+
+[services.development]
+run = "pnpm --filter @workspace/loot-lab-storefront run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/loot-lab-storefront", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/loot-lab-storefront/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "24008"
+BASE_PATH = "/"

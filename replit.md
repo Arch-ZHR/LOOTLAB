@@ -1,44 +1,51 @@
-# [Project name]
+# LOOT LAB
 
-_Replace the heading above with the project's name, and this line with one sentence describing what this app does for users._
+A Kuwait-focused storefront for original gamer and anime merch, locally 3D-printed decor, and personalizable nameplates.
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 5000)
+- `pnpm --filter @workspace/loot-lab-storefront run dev` — run the LOOT LAB web app
+- `pnpm --filter @workspace/loot-lab-storefront run typecheck` — typecheck the storefront
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
-- `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+- `pnpm --filter @workspace/api-server run dev` — run the separate shared API service
+- Storefront runtime does not require a database or environment secrets.
 
 ## Stack
 
 - pnpm workspaces, Node.js 24, TypeScript 5.9
-- API: Express 5
-- DB: PostgreSQL + Drizzle ORM
-- Validation: Zod (`zod/v4`), `drizzle-zod`
-- API codegen: Orval (from OpenAPI spec)
-- Build: esbuild (CJS bundle)
+- Web: React, Vite, Tailwind CSS, Wouter
+- Storefront icons: `lucide-react`
+- Shared API server and database packages exist in the workspace but are not used by this storefront.
 
 ## Where things live
 
-_Populate as you build — short repo map plus pointers to the source-of-truth file for DB schema, API contracts, theme files, etc._
+- `artifacts/loot-lab-storefront/` — runnable LOOT LAB storefront artifact
+- `artifacts/loot-lab-storefront/src/` — storefront UI and theme
+- `artifacts/loot-lab-storefront/src/products.js` — product catalog (12 original products)
+- `artifacts/mockup-sandbox/` — source canvas design retained for reference
 
 ## Architecture decisions
 
-_Populate as you build — non-obvious choices a reader couldn't infer from the code (3-5 bullets)._
+- The storefront is intentionally frontend-only; cart and favorites persist in browser localStorage.
+- Checkout creates a local demo order confirmation only. KNET and Cash on Delivery are display choices, not payment integrations.
+- No account, order API, database, or inventory synchronization is connected.
 
 ## Product
 
-_Describe the high-level user-facing capabilities of this app once they exist._
+- Browse and search 12 original products, filter by Anime or Gaming, and save favorites.
+- Personalize a nameplate, manage cart quantities, and complete a demo checkout.
+- The target audience is gamers and anime fans aged 16–30 in Kuwait and the Gulf.
 
 ## User preferences
 
-_Populate as you build — explicit user instructions worth remembering across sessions._
+- Preserve the selected LOOT LAB mockup's design system and its clean, bold, playful, crafted personality.
+- Keep the slogan “Built Layer by Layer, Loved Level by Level.”
+- Keep neon glow to hover states and the primary CTA; keep the hero grid very faint and confined to the hero.
 
 ## Gotchas
 
-_Populate as you build — sharp edges, "always run X before Y" rules._
+- Payment selection and order placement are simulated in the browser; do not present them as real payment processing or fulfillment.
 
 ## Pointers
 
