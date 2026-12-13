@@ -9,6 +9,7 @@ import { SkellyAvatar } from "../components/SkellyAvatar";
 import { SkellyLocker, type LockerSettings } from "../components/SkellyLocker";
 import { supabase } from "../lib/supabase";
 import { DEFAULT_PROFILE_SETTINGS, useProfile } from "../hooks/use-profile";
+import { useStoreAccountData } from "../hooks/use-store-account-data";
 
 type CartLine = { productId: string; quantity: number; customText?: string; color?: string };
 type Stage = "shop" | "checkout" | "success";
@@ -46,11 +47,21 @@ export default function Storefront() {
   // Wait for Supabase to restore the saved session before showing account-only UI.
   const { user, isAuthReady } = useAuthSession();
   const { profile, setProfile, isProfileLoading } = useProfile(user, isAuthReady);
+  const {
+    favoriteIds: favorites,
+    setFavoriteIds,
+    favoritesLoading,
+    favoritesError,
+    orders,
+    ordersLoading,
+    ordersError,
+    refreshAccountData,
+  } = useStoreAccountData(user, isAuthReady);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [category, setCategory] = useState<"All" | Product["category"]>("All");
-  const [favorites, setFavorites] = useState<string[]>(() => getSaved("loot-lab-favorites", []));
   const [cart, setCart] = useState<CartLine[]>(() => getSaved("loot-lab-cart", []));
+  const [pendingFavoriteIds, setPendingFavoriteIds] = useState<Set<string>>(() => new Set());
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
   const [mobileMenu, setMobileMenu] = useState(false);
@@ -65,6 +76,7 @@ export default function Storefront() {
   const [stage, setStage] = useState<Stage>("shop");
   const [showAll, setShowAll] = useState(false);
   const [orderRef, setOrderRef] = useState("");
+  const [orderSaveFailed, setOrderSaveFailed] = useState(false);
   const [checkoutFieldErrors, setCheckoutFieldErrors] = useState<Partial<Record<"name" | "phone" | "area", string>>>({});
   const [checkout, setCheckout] = useState({ name: "", phone: "", area: "", fulfillment: "Delivery", payment: "Cash on Delivery" });
   const [authOpen, setAuthOpen] = useState(false);
@@ -120,7 +132,6 @@ export default function Storefront() {
   }), [accountName, profile]);
   const hasSavedCheckout = Boolean(profile?.checkoutName && profile.checkoutPhone && profile.checkoutArea);
 
-  useEffect(() => { try { localStorage.setItem("loot-lab-favorites", JSON.stringify(favorites)); } catch { /* local-only preference */ } }, [favorites]);
   useEffect(() => { try { localStorage.setItem("loot-lab-cart", JSON.stringify(cart)); } catch { /* cart remains in memory */ } }, [cart]);
   useEffect(() => {
     if (!authToast) return;
@@ -226,8 +237,52 @@ export default function Storefront() {
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; previousFocus.current?.focus(); };
   }, [quickView, cartOpen]);
 
-  function toggleFavorite(id: string) {
-    setFavorites((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]);
+  async function toggleFavorite(id: string) {
+    if (pendingFavoriteIds.has(id) || (user && favoritesLoading)) return;
+    const wasFavorite = favorites.includes(id);
+    setFavoriteIds((current) =>
+      wasFavorite ? current.filter((item) => item !== id) : [...current, id],
+    );
+    if (!user) return;
+
+    const product = products.find((item) => item.id === id);
+    setPendingFavoriteIds((current) => new Set(current).add(id));
+    try {
+      if (!supabase) throw new Error("The Supabase client is not configured.");
+      if (!product?.databaseId) throw new Error(`Product "${id}" has no database ID.`);
+
+      if (wasFavorite) {
+        const { error } = await supabase
+          .from("favorites")
+          .delete()
+          .eq("user_id", user.id)
+          .eq("product_id", product.databaseId);
+        if (error) throw error;
+      } else {
+        const { error } = await supabase.from("favorites").insert({
+          user_id: user.id,
+          product_id: product.databaseId,
+        });
+        if (error) throw error;
+      }
+    } catch (error) {
+      console.error("[Supabase favorites error]", error);
+      setFavoriteIds((current) =>
+        wasFavorite
+          ? current.includes(id) ? current : [...current, id]
+          : current.filter((item) => item !== id),
+      );
+      setAuthToast({
+        mode: "error",
+        message: "Couldn't update your favorites. Please try again.",
+      });
+    } finally {
+      setPendingFavoriteIds((current) => {
+        const next = new Set(current);
+        next.delete(id);
+        return next;
+      });
+    }
   }
   function addToCart(product: Product, text?: string, quantity = 1, color?: string) {
     const personalization = text?.trim() || undefined;
@@ -290,7 +345,7 @@ export default function Storefront() {
         // The pending hint can still show during this session.
       }
     }
-    // Auth updates the account display only; cart and favorites stay in local storage.
+    // Login imports local favorites into the account; the cart stays in local storage.
     setAuthToast({
       mode: result.mode,
       message:
@@ -320,10 +375,13 @@ export default function Storefront() {
     }
     if (action === "orders") {
       setAccountPanel("orders");
+      refreshAccountData();
       return;
     }
     if (action === "favorites") {
       setFavoritesOpen(true);
+      setCartOpen(false);
+      refreshAccountData();
       return;
     }
     if (!supabase) {
@@ -409,7 +467,15 @@ export default function Storefront() {
       />
       {user && accountPanel && (
         <AccountPanel
+          orders={orders}
+          loading={ordersLoading}
+          hasError={ordersError}
           onClose={() => setAccountPanel(null)}
+          onRetry={refreshAccountData}
+          onShop={() => {
+            setAccountPanel(null);
+            document.getElementById("products")?.scrollIntoView({ behavior: "smooth" });
+          }}
         />
       )}
       {user && (
@@ -473,7 +539,54 @@ export default function Storefront() {
       });
       return;
     }
-    setOrderRef(`LL-${Date.now().toString(36).toUpperCase().slice(-6)}`);
+    const nextOrderRef = `LL-${Date.now().toString(36).toUpperCase().slice(-6)}`;
+    setOrderRef(nextOrderRef);
+    setOrderSaveFailed(false);
+
+    if (user) {
+      const items = checkoutLines.flatMap((line) => {
+        const product = products.find((item) => item.id === line.productId);
+        if (!product) return [];
+        return [{
+          name: product.name,
+          price: product.price,
+          quantity: line.quantity,
+          customization: line.customText
+            ? { text: line.customText, color: line.color }
+            : null,
+          image: product.images[0],
+        }];
+      });
+      const controller = new AbortController();
+      const saveTimeout = window.setTimeout(() => controller.abort(), 8000);
+
+      try {
+        if (!supabase) throw new Error("The Supabase client is not configured.");
+        if (items.length !== checkoutLines.length) {
+          throw new Error("An order item could not be copied into the order snapshot.");
+        }
+        // Orders keep item snapshots, so future catalog edits do not change this purchase history.
+        const { error } = await supabase
+          .from("orders")
+          .insert({
+            user_id: user.id,
+            order_ref: nextOrderRef,
+            items,
+            subtotal: checkoutSubtotal,
+            area: checkout.area,
+            delivery_method: checkout.fulfillment,
+            payment_method: checkout.payment,
+          })
+          .abortSignal(controller.signal);
+        if (error) throw error;
+        refreshAccountData();
+      } catch (error) {
+        console.error("[Supabase order save error]", error);
+        setOrderSaveFailed(true);
+      } finally {
+        window.clearTimeout(saveTimeout);
+      }
+    }
 
     if (user && saveCheckoutDetails) {
       if (!supabase) {
@@ -591,6 +704,7 @@ export default function Storefront() {
         <h1>Quest complete!<br /><em>Your loot is on the way.</em></h1>
         <p>Thanks, {checkout.name}. The LOOT LAB team will be in touch about your order.</p>
         <div className="order-ref"><small>ORDER REFERENCE</small><b data-testid="text-order-reference">{orderRef}</b></div>
+        {user && orderSaveFailed && <small className="order-history-save-note" role="status">Couldn't save to your history</small>}
         {!user && (
           <div className="success-signup" data-testid="prompt-create-account">
             <p>Save this order &amp; check out faster next time?</p>
@@ -618,7 +732,7 @@ export default function Storefront() {
           <nav className="nav-links" aria-label="Main navigation"><a href="#products" data-testid="link-shop">Shop</a><a href="#custom" data-testid="link-custom-prints">Custom Prints</a></nav>
           <div className="header-actions">
             <button className="icon-btn" type="button" aria-label={searchOpen ? "Close search" : "Open search"} aria-expanded={searchOpen} data-testid="button-toggle-search" onClick={() => setSearchOpen((open) => !open)}>{searchOpen ? <X size={19} /> : <Search size={19} />}</button>
-            <button className="icon-btn" type="button" aria-label={`Favorites, ${favorites.length} items`} aria-expanded={favoritesOpen} data-testid="button-open-favorites" onClick={() => { setFavoritesOpen((open) => !open); setCartOpen(false); }}><Heart size={19} /><span className="count">{favorites.length}</span></button>
+            <button className="icon-btn" type="button" aria-label={`Favorites, ${favorites.length} items`} aria-expanded={favoritesOpen} data-testid="button-open-favorites" onClick={() => { const opening = !favoritesOpen; setFavoritesOpen(opening); setCartOpen(false); if (opening && user) refreshAccountData(); }}><Heart size={19} /><span className="count">{favorites.length}</span></button>
             {isAuthReady && user && (
               <div className="account-anchor" ref={accountMenuRef}>
                 <button
@@ -664,7 +778,32 @@ export default function Storefront() {
             )}
           </nav>
         )}
-        {favoritesOpen && <aside className="favorites-pop" aria-label="Your favorites"><div className="drawer-head"><div><span className="kicker">SAVED FOR LATER</span><h2>Your favorites <small>{favoriteProducts.length}</small></h2></div><button className="icon-btn" type="button" aria-label="Close favorites" data-testid="button-close-favorites" onClick={() => setFavoritesOpen(false)}><X size={18} /></button></div>{favoriteProducts.length ? favoriteProducts.map((product) => <div className="favorite-row" key={product.id} data-testid={`favorite-item-${product.id}`}><img src={product.images[0]} alt="" /><div><b>{product.name}</b><small>{money(product.price)}</small></div><button className="small-action secondary" type="button" data-testid={`button-favorite-add-${product.id}`} onClick={() => addToCart(product)}>Add</button><button className="icon-btn" type="button" aria-label={`Remove ${product.name} from favorites`} data-testid={`button-unfavorite-${product.id}`} onClick={() => toggleFavorite(product.id)}><Heart size={16} fill="currentColor" /></button></div>) : <div className="favorites-empty"><Heart size={24} /><h3>No saved loot yet.</h3><p>Tap a heart to keep a piece close.</p></div>}</aside>}
+        {favoritesOpen && (
+          <aside className="favorites-pop" aria-label="Your favorites">
+            <div className="drawer-head">
+              <div><span className="kicker">SAVED FOR LATER</span><h2>Your favorites <small>{favoriteProducts.length}</small></h2></div>
+              <button className="icon-btn" type="button" aria-label="Close favorites" data-testid="button-close-favorites" onClick={() => setFavoritesOpen(false)}><X size={18} /></button>
+            </div>
+            {user && favoritesError && (
+              <div className="favorites-sync-note" role="status">
+                <span>Couldn't sync your favorites.</span>
+                <button type="button" onClick={refreshAccountData}>Try again</button>
+              </div>
+            )}
+            {user && favoritesLoading ? (
+              <p className="favorites-loading" role="status">Loading your favorites…</p>
+            ) : favoriteProducts.length ? favoriteProducts.map((product) => (
+              <div className="favorite-row" key={product.id} data-testid={`favorite-item-${product.id}`}>
+                <img src={product.images[0]} alt="" />
+                <div><b>{product.name}</b><small>{money(product.price)}</small></div>
+                <button className="small-action secondary" type="button" data-testid={`button-favorite-add-${product.id}`} onClick={() => { setFavoritesOpen(false); addToCart(product); }}>Add to Cart</button>
+                <button className="icon-btn" type="button" aria-label={`Remove ${product.name} from favorites`} data-testid={`button-unfavorite-${product.id}`} disabled={pendingFavoriteIds.has(product.id) || favoritesLoading} onClick={() => void toggleFavorite(product.id)}><Heart size={16} fill="currentColor" /></button>
+              </div>
+            )) : favoritesError && user ? null : (
+              <div className="favorites-empty"><Heart size={24} /><h3>No saved loot yet.</h3><p>Tap a heart to keep a piece close.</p></div>
+            )}
+          </aside>
+        )}
       </header>
       {isAuthReady && user && (
         <section

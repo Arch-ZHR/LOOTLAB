@@ -42,9 +42,30 @@
 
 .account-panel { position:relative; width:min(470px,100%); padding:38px; border:1px solid #9a9cb540; border-radius:10px; background:#181a2b; box-shadow:0 24px 80px #0009; }
 .account-panel .kicker { display:block; padding-right:38px; }
-.account-orders-empty { margin-top:20px; padding:18px; border:1px dashed #9a9cb540; border-radius:7px; color:var(--muted); font-size:12px; line-height:1.65; }
-.account-orders-empty p { margin:0 0 8px; color:var(--text); }
-.account-orders-empty small { font-size:10px; }
+.account-panel.quest-log { display:flex; width:min(620px,100%); max-height:calc(100dvh - 40px); flex-direction:column; overflow:hidden; }
+.quest-log h2 { margin-bottom:0; }
+.quest-order-list { display:grid; gap:10px; max-height:min(60dvh,520px); overflow:auto; margin-top:22px; padding:2px 4px 4px 0; }
+.quest-order-card { padding:13px 14px; border:1px solid #9a9cb52e; border-radius:7px; background:#0e0f1a78; }
+.quest-order-heading,.quest-order-summary { display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.quest-order-heading>div { display:flex; min-width:0; flex-direction:column; gap:4px; }
+.quest-order-heading time { color:var(--muted); font:500 9px 'Chakra Petch'; }
+.quest-order-heading b { overflow:hidden; color:var(--text); font:700 12px 'Chakra Petch'; text-overflow:ellipsis; white-space:nowrap; }
+.quest-order-status { flex:none; padding:5px 8px; border:1px solid #2ee6d64d; border-radius:999px; background:#2ee6d610; color:var(--cyan); font:600 8px 'Chakra Petch'; text-transform:uppercase; }
+.quest-order-summary { margin-top:12px; padding-top:10px; border-top:1px solid #9a9cb51c; }
+.quest-order-thumbnails { display:flex; align-items:center; }
+.quest-order-thumbnails img,.quest-order-thumbnails>span { width:38px; height:38px; margin-right:-5px; border:2px solid #181a2b; border-radius:5px; background:#10111d; object-fit:cover; }
+.quest-order-thumbnails>span { display:grid; place-items:center; color:var(--muted); font:600 9px 'Chakra Petch'; }
+.quest-order-total { display:flex; flex-direction:column; align-items:flex-end; gap:3px; }
+.quest-order-total small { color:var(--muted); font:500 9px 'Chakra Petch'; }
+.quest-order-total strong { color:var(--text); font:700 12px 'Chakra Petch'; }
+.quest-log-loading,.quest-log-error { margin:22px 0 0; color:var(--muted); font-size:12px; line-height:1.6; }
+.quest-log-error { display:flex; align-items:center; justify-content:space-between; gap:16px; padding:14px; border:1px dashed #9a9cb540; border-radius:7px; }
+.quest-log-error p { margin:0; }
+.quest-log-empty { display:flex; flex-direction:column; align-items:center; gap:12px; margin-top:18px; padding:10px 10px 3px; text-align:center; }
+.quest-log-empty img { width:150px; height:150px; object-fit:contain; filter:drop-shadow(0 0 12px rgba(255,46,136,0.35)); }
+.quest-log-empty p { max-width:300px; margin:0; color:var(--muted); font:600 13px/1.55 'Chakra Petch'; }
+.quest-log-empty .small-action { min-width:140px; justify-content:center; }
+.order-history-save-note { display:block; margin:-15px 0 20px; color:#ff9fbd; font:500 10px 'Chakra Petch'; }
 
 .auth-toast { position:fixed; right:24px; bottom:24px; z-index:110; display:flex; width:min(390px,calc(100vw - 32px)); min-height:76px; align-items:center; gap:14px; padding:12px 16px; border:1px solid #ff2e8866; border-radius:9px; background:#181a2bf2; box-shadow:0 12px 42px #0009,0 0 20px #ff2e8818; animation:toast-in .22s ease-out both; }
 .auth-toast img { width:54px; height:54px; flex:none; object-fit:contain; filter:drop-shadow(0 0 12px rgba(255,46,136,0.35)); }
@@ -78,6 +99,7 @@
   .auth-content { padding:20px 26px 28px; }
   .auth-tabs { margin-bottom:23px; }
   .account-panel { padding:32px 24px 25px; }
+  .account-panel.quest-log { padding:30px 20px 22px; }
   .auth-toast { right:16px; bottom:16px; }
   .quick-actions-row { gap:7px; }
   .quick-buy-now { min-width:90px; padding:0 9px; }

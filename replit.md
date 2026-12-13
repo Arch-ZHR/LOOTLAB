@@ -28,10 +28,10 @@ A Kuwait-focused storefront for original gamer and anime merch, locally 3D-print
 
 ## Architecture decisions
 
-- The storefront uses the shared Supabase client for product and profile data; Row Level Security limits profile access to the signed-in user.
-- Cart and favorites persist in browser localStorage and are not cleared by login or signup.
-- Checkout creates a local demo order confirmation only. KNET and Cash on Delivery are display choices, not payment integrations.
-- Orders are not persisted, and inventory is not synchronized.
+- The storefront uses the shared Supabase client for products, profiles, account favorites, and signed-in order history; Row Level Security limits private rows to their owner.
+- Cart data stays in browser localStorage. Guest favorites use localStorage; signing in imports them to the account's linked product favorites.
+- Checkout remains a local demo confirmation. Signed-in orders are saved as item snapshots; guest orders are not saved. KNET and Cash on Delivery are display choices, not payment integrations.
+- Inventory is not synchronized.
 
 ## Product
 

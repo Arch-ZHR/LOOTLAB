@@ -1,5 +1,6 @@
 export type Product = {
   id: string;
+  databaseId?: string;
   name: string;
   category: "Anime" | "Gaming";
   customizable: boolean;

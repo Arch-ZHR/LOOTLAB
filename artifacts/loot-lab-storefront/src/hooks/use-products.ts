@@ -3,6 +3,7 @@ import { products as savedProducts, type Product } from "../products.js";
 import { supabase } from "../lib/supabase";
 
 type CatalogRow = {
+  id: string;
   slug: string;
   name: string;
   category: Product["category"];
@@ -29,9 +30,10 @@ function mapCatalogRow(row: CatalogRow): Product {
     throw new Error(`Product "${row.slug}" has an invalid price.`);
   }
 
-  // Keep slugs as IDs so saved favorites and cart lines still match.
+  // Keep slugs as UI IDs so cart lines stay stable, and retain the database ID for linked favorites.
   return {
     id: row.slug,
+    databaseId: row.id,
     name: row.name,
     category: row.category,
     customizable: row.customizable ?? false,
@@ -75,7 +77,7 @@ export function useProducts() {
         const { data, error } = await supabase
           .from("products")
           .select(
-            "slug, name, category, badge, customizable, price, description, image_front, image_angle",
+            "id, slug, name, category, badge, customizable, price, description, image_front, image_angle",
           )
           .order("created_at", { ascending: true })
           .abortSignal(controller.signal);
