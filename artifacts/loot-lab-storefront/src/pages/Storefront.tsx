@@ -85,12 +85,16 @@ export default function Storefront() {
   const [authToast, setAuthToast] = useState<AuthToast | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"orders" | null>(null);
+  const [playerStripCollapsed, setPlayerStripCollapsed] = useState(false);
+  const [playerStripFlowHeight, setPlayerStripFlowHeight] = useState(0);
   const [lockerOpen, setLockerOpen] = useState(false);
   const [showLockerHint, setShowLockerHint] = useState(false);
   const [pendingLockerHintUserId, setPendingLockerHintUserId] = useState<string | null>(null);
   const [saveCheckoutDetails, setSaveCheckoutDetails] = useState(false);
   const [editingSavedCheckout, setEditingSavedCheckout] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
+  const headerRef = useRef<HTMLElement>(null);
+  const playerStripRef = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const checkoutTouched = useRef(false);
@@ -190,6 +194,42 @@ export default function Storefront() {
     setAccountMenuOpen(false);
     setMobileMenu(false);
   }, [user?.id]);
+  useEffect(() => {
+    if (!isAuthReady || !user) {
+      setPlayerStripCollapsed(false);
+      return;
+    }
+    const header = headerRef.current;
+    const strip = playerStripRef.current;
+    if (!header || !strip) return;
+
+    let expandedHeight = 0;
+    const measureExpandedHeight = () => {
+      const isMobile = window.matchMedia("(max-width: 760px)").matches;
+      const stripHeight = isMobile ? 72 : 96;
+      const stripMargin = showLockerHint ? 48 : isMobile ? 10 : 0;
+      const currentMargin = Number.parseFloat(window.getComputedStyle(strip).marginTop) || 0;
+      setPlayerStripFlowHeight(stripHeight + stripMargin);
+      expandedHeight =
+        header.offsetHeight - strip.offsetHeight - currentMargin + stripHeight + stripMargin;
+    };
+    const updateCollapse = () => {
+      setPlayerStripCollapsed(window.scrollY > expandedHeight);
+    };
+    const updateThresholdOnResize = () => {
+      measureExpandedHeight();
+      updateCollapse();
+    };
+
+    measureExpandedHeight();
+    updateCollapse();
+    window.addEventListener("scroll", updateCollapse, { passive: true });
+    window.addEventListener("resize", updateThresholdOnResize);
+    return () => {
+      window.removeEventListener("scroll", updateCollapse);
+      window.removeEventListener("resize", updateThresholdOnResize);
+    };
+  }, [isAuthReady, showLockerHint, user?.id]);
   useEffect(() => {
     if (!user || !profile || profile.id !== user.id || isProfileLoading) return;
     if (checkoutPrefilledFor.current === user.id) return;
@@ -726,13 +766,14 @@ export default function Storefront() {
 
   return (
     <main className="loot" id="top">
-      <header className="loot-header">
+      <header className="loot-header" ref={headerRef}>
         <div className="header-inner">
           <a className="brand" href="#top" aria-label="LOOT LAB home" data-testid="link-home"><LogoMark /><span>LOOT <b>LAB</b></span></a>
           <nav className="nav-links" aria-label="Main navigation"><a href="#products" data-testid="link-shop">Shop</a><a href="#custom" data-testid="link-custom-prints">Custom Prints</a></nav>
           <div className="header-actions">
             <button className="icon-btn" type="button" aria-label={searchOpen ? "Close search" : "Open search"} aria-expanded={searchOpen} data-testid="button-toggle-search" onClick={() => setSearchOpen((open) => !open)}>{searchOpen ? <X size={19} /> : <Search size={19} />}</button>
             <button className="icon-btn" type="button" aria-label={`Favorites, ${favorites.length} items`} aria-expanded={favoritesOpen} data-testid="button-open-favorites" onClick={() => { const opening = !favoritesOpen; setFavoritesOpen(opening); setCartOpen(false); if (opening && user) refreshAccountData(); }}><Heart size={19} /><span className="count">{favorites.length}</span></button>
+            <button className="icon-btn" type="button" aria-label={`Open bag, ${count} items`} data-testid="button-open-cart" onClick={() => { setFavoritesOpen(false); setCartOpen(true); }}><ShoppingBag size={19} /><span className="count">{count}</span></button>
             {isAuthReady && user && (
               <div className="account-anchor" ref={accountMenuRef}>
                 <button
@@ -759,7 +800,6 @@ export default function Storefront() {
                 {accountMenuOpen && <div className="account-menu" role="menu" aria-label="Account menu">{renderAccountActions("account-menu-actions")}</div>}
               </div>
             )}
-            <button className="icon-btn" type="button" aria-label={`Open bag, ${count} items`} data-testid="button-open-cart" onClick={() => { setFavoritesOpen(false); setCartOpen(true); }}><ShoppingBag size={19} /><span className="count">{count}</span></button>
             <div className="desktop-auth">
               {isAuthReady ? user ? null : (
                 <button className="auth-nav-button" type="button" data-testid="button-login" onClick={() => openAuth("login")}>Log in</button>
@@ -768,6 +808,27 @@ export default function Storefront() {
             <button className="icon-btn menu-toggle" type="button" aria-label={mobileMenu ? "Close menu" : "Open menu"} aria-expanded={mobileMenu} data-testid="button-mobile-menu" onClick={() => setMobileMenu((open) => !open)}>{mobileMenu ? <X size={20} /> : <Menu size={20} />}</button>
           </div>
         </div>
+        {isAuthReady && user && (
+          <section
+            className={`player-strip${showLockerHint ? " has-locker-hint" : ""}${playerStripCollapsed ? " is-collapsed" : ""}`}
+            ref={playerStripRef}
+            aria-label="Your player profile"
+            aria-hidden={playerStripCollapsed}
+            data-testid="player-strip"
+            style={{ "--player-glow": profileGlowColors[profileSettings.glowColor] } as CSSProperties}
+          >
+            <div className="player-strip-profile">
+              <SkellyAvatar settings={profileSettings} customized fallbackInitial={accountInitial} size={56} testId="img-player-strip-avatar" />
+              <div className="player-strip-copy">
+                <span>Welcome back, <strong>{accountName}</strong></span>
+                <b data-testid="text-player-strip-title">{profileSettings.title}</b>
+              </div>
+            </div>
+            <button className="player-strip-customize" type="button" disabled={playerStripCollapsed} data-testid="button-player-strip-customize" onClick={() => { setAccountMenuOpen(false); setLockerOpen(true); }}>
+              <Pencil size={13} /> Customize
+            </button>
+          </section>
+        )}
         {searchOpen && <form className="search-panel" onSubmit={(event) => { event.preventDefault(); document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Search size={17} aria-hidden="true" /><input aria-label="Search products" autoFocus placeholder="Search the drop..." type="search" value={query} data-testid="input-product-search" onChange={(event) => { const value = event.target.value; setQuery(value); if (value.trim()) document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />{query && <button type="button" data-testid="button-clear-search" onClick={() => setQuery("")}>Clear</button>}<button type="submit" data-testid="button-view-search-results">View results</button></form>}
         {mobileMenu && (
           <nav className="mobile-nav" aria-label="Mobile navigation">
@@ -806,23 +867,11 @@ export default function Storefront() {
         )}
       </header>
       {isAuthReady && user && (
-        <section
-          className={`player-strip${showLockerHint ? " has-locker-hint" : ""}`}
-          aria-label="Your player profile"
-          data-testid="player-strip"
-          style={{ "--player-glow": profileGlowColors[profileSettings.glowColor] } as CSSProperties}
-        >
-          <div className="player-strip-profile">
-            <SkellyAvatar settings={profileSettings} customized fallbackInitial={accountInitial} size={56} testId="img-player-strip-avatar" />
-            <div className="player-strip-copy">
-              <span>Welcome back, <strong>{accountName}</strong></span>
-              <b data-testid="text-player-strip-title">{profileSettings.title}</b>
-            </div>
-          </div>
-          <button className="player-strip-customize" type="button" data-testid="button-player-strip-customize" onClick={() => { setAccountMenuOpen(false); setLockerOpen(true); }}>
-            <Pencil size={13} /> Customize
-          </button>
-        </section>
+        <div
+          className="player-strip-spacer"
+          aria-hidden="true"
+          style={{ height: playerStripCollapsed ? `${playerStripFlowHeight}px` : "0px" }}
+        />
       )}
       <section className="hero" aria-labelledby="hero-title"><div className="hero-grid" aria-hidden="true" /><div className="hero-inner"><div className="hero-copy"><span className="eyebrow"><i /> MADE IN KUWAIT, MADE FOR YOUR WORLD</span><h1 id="hero-title">Built Layer by Layer,<br /><em>Loved Level by Level.</em></h1><p>3D-printed decor and merch for gamers and anime fans.</p><div className="hero-actions"><a className="primary-cta" href="#products" data-testid="link-hero-shop">Shop the Drop <ArrowRight size={18} /></a><a className="custom-link" href="#custom" data-testid="link-hero-custom">or design your own <span>→</span></a></div></div><div className="hero-art"><div className="orbit" /><div className="orbit cyan" /><img src="/images/loot-lab-hero-chest.png" alt="Magenta and cyan 3D-printed LOOT LAB treasure chest" /><span className="stamp">PRINTED<br />IN LAYERS</span></div></div></section>
       <section className="section" id="products" aria-label="Shop the drop">

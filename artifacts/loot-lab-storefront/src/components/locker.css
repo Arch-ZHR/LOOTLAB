@@ -242,18 +242,19 @@
   position: relative;
   display: block;
   width: var(--avatar-size, 48px);
-  height: var(--avatar-total-height, 60px);
+  height: var(--avatar-rendered-height, var(--avatar-total-height, 60px));
   flex: none;
   isolation: isolate;
   overflow: visible;
+  --avatar-badge-middle: calc(100% - var(--avatar-size) + var(--avatar-half-size));
 }
 .skelly-avatar-badge {
   position: absolute;
   z-index: 1;
-  top: 20%;
+  top: calc(100% - var(--avatar-size));
   left: 0;
   width: 100%;
-  height: 80%;
+  height: var(--avatar-size);
   border: 2px solid var(--avatar-glow, #ff2e88);
   background: #181a2b;
   box-shadow: 0 0 14px 2px color-mix(in srgb, var(--avatar-glow, #ff2e88) 40%, transparent), inset 0 0 9px color-mix(in srgb, var(--avatar-glow, #ff2e88) 16%, transparent);
@@ -264,15 +265,15 @@
 .skelly-avatar-hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
 .skelly-avatar-pixel { clip-path: polygon(22% 0, 78% 0, 78% 22%, 100% 22%, 100% 78%, 78% 78%, 78% 100%, 22% 100%, 22% 78%, 0 78%, 0 22%, 22% 22%); }
 .skelly-avatar-figure { position: absolute; left: 0; z-index: 2; width: 100%; pointer-events: none; }
-.skelly-avatar-figure-top { top: 3%; height: 96%; clip-path: inset(0 0 40.625% 0); }
-.skelly-avatar-figure-lower { top: 20%; height: 80%; -webkit-mask-image: linear-gradient(to bottom, transparent 49.9%, #000 50%); mask-image: linear-gradient(to bottom, transparent 49.9%, #000 50%); }
+.skelly-avatar-figure-top { top: 0; height: 100%; clip-path: inset(0 0 calc(100% - var(--avatar-badge-middle)) 0); }
+.skelly-avatar-figure-lower { top: calc(100% - var(--avatar-size)); height: var(--avatar-size); -webkit-mask-image: linear-gradient(to bottom, transparent calc(var(--avatar-half-size) - 1px), #000 var(--avatar-half-size)); mask-image: linear-gradient(to bottom, transparent calc(var(--avatar-half-size) - 1px), #000 var(--avatar-half-size)); }
 .skelly-avatar-figure-lower.skelly-avatar-circle { clip-path: circle(50% at 50% 50%); }
 .skelly-avatar-figure-lower.skelly-avatar-hexagon { clip-path: polygon(25% 0, 75% 0, 100% 50%, 75% 100%, 25% 100%, 0 50%); }
 .skelly-avatar-figure-lower.skelly-avatar-pixel { clip-path: polygon(22% 0, 78% 0, 78% 22%, 100% 22%, 100% 78%, 78% 78%, 78% 100%, 22% 100%, 22% 78%, 0 78%, 0 22%, 22% 22%); }
-.skelly-avatar-figure img { position: absolute; left: 0; display: block; width: 100%; height: 100%; max-width: none; object-fit: contain; }
-.skelly-avatar-figure-top img { top: 0; }
-.skelly-avatar-figure-lower img { top: -21.25%; height: 120%; }
-.skelly-avatar-initial { position: absolute; z-index: 2; inset: 20% 0 0; display: grid; place-items: center; color: var(--avatar-glow, #ff2e88); font: 700 16px 'Chakra Petch', sans-serif; text-shadow: 0 0 9px color-mix(in srgb, var(--avatar-glow, #ff2e88) 62%, transparent); }
+.skelly-avatar-figure img { position: absolute; left: 50%; display: block; width: auto; height: var(--avatar-art-height); max-width: none; object-fit: contain; transform: translateX(-50%); }
+.skelly-avatar-figure-top img { top: calc(100% - var(--avatar-art-height)); }
+.skelly-avatar-figure-lower img { top: calc(var(--avatar-size) - var(--avatar-art-height)); }
+.skelly-avatar-initial { position: absolute; z-index: 2; top: calc(100% - var(--avatar-size)); left: 0; display: grid; width: 100%; height: var(--avatar-size); place-items: center; color: var(--avatar-glow, #ff2e88); font: 700 16px 'Chakra Petch', sans-serif; text-shadow: 0 0 9px color-mix(in srgb, var(--avatar-glow, #ff2e88) 62%, transparent); }
 .skelly-avatar-title { max-width: 116px; overflow: hidden; color: #a5a7bf; font: 500 9px 'Chakra Petch', sans-serif; text-overflow: ellipsis; white-space: nowrap; }
 
 @keyframes locker-fade-in { from { opacity: 0; } to { opacity: 1; } }

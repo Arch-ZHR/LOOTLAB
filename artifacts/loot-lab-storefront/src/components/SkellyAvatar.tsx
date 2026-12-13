@@ -36,10 +36,15 @@ export function SkellyAvatar({
 }: SkellyAvatarProps) {
   const shape = customized ? settings.badgeShape : "circle";
   const glow = glowMap[settings.glowColor];
+  const compact = size <= 56;
+  const totalHeight = size * (compact ? 1.45 : 1.25);
+  const artHeight = size * (compact ? 1.45 : 1.2);
   const avatarStyle = {
     "--avatar-glow": glow,
     "--avatar-size": `${size}px`,
-    "--avatar-total-height": `${size * 1.25}px`,
+    "--avatar-half-size": `${size / 2}px`,
+    "--avatar-total-height": `${totalHeight}px`,
+    "--avatar-art-height": `${artHeight}px`,
   } as CSSProperties;
   const label = customized
     ? `${settings.displayName || "Player"} avatar, ${settings.title}`
@@ -48,7 +53,7 @@ export function SkellyAvatar({
   return (
     <span className={`skelly-avatar-wrap${showTitle ? " has-title" : ""}`} data-testid="skelly-avatar">
       <span
-        className="skelly-avatar-popout"
+        className={`skelly-avatar-popout${compact ? " skelly-avatar-compact" : ""}`}
         style={avatarStyle}
         data-testid={testId}
         aria-label={label}
