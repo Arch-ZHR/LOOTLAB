@@ -26,7 +26,7 @@
 .auth-nav-button { min-height:38px; padding:0 13px; border:1px solid #ff2e8870; border-radius:4px; background:#ff2e8810; color:var(--pink); font:700 11px 'Chakra Petch'; }
 .auth-nav-button:hover { background:#ff2e8820; }
 .account-anchor { position:relative; display:flex; flex:none; align-items:center; }
-.account-avatar-trigger { position:relative; display:grid; width:46px; height:60px; flex:none; place-items:center; padding:0; border:1px solid transparent; border-radius:8px; background:transparent; transition:border-color .18s,background .18s; }
+.account-avatar-trigger { position:relative; display:grid; width:46px; height:54px; flex:none; place-items:center; padding:0; border:1px solid transparent; border-radius:8px; background:transparent; transition:border-color .18s,background .18s; }
 .account-avatar-trigger:hover { border-color:#2ee6d65c; background:#2ee6d60c; }
 .account-avatar-trigger .skelly-avatar-wrap { margin-top:1px; }
 .account-hint-dot { position:absolute; top:4px; right:4px; width:9px; height:9px; border:2px solid #0e0f1a; border-radius:50%; background:var(--pink); box-shadow:0 0 8px #ff2e88a8; animation:locker-hint-pulse 1.2s ease-in-out infinite; }

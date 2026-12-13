@@ -36,9 +36,8 @@ export function SkellyAvatar({
 }: SkellyAvatarProps) {
   const shape = customized ? settings.badgeShape : "circle";
   const glow = glowMap[settings.glowColor];
-  const compact = size <= 56;
-  const totalHeight = size * (compact ? 1.45 : 1.25);
-  const artHeight = size * (compact ? 1.45 : 1.2);
+  const totalHeight = size * 1.25;
+  const artHeight = size * 1.2;
   const avatarStyle = {
     "--avatar-glow": glow,
     "--avatar-size": `${size}px`,
@@ -53,7 +52,7 @@ export function SkellyAvatar({
   return (
     <span className={`skelly-avatar-wrap${showTitle ? " has-title" : ""}`} data-testid="skelly-avatar">
       <span
-        className={`skelly-avatar-popout${compact ? " skelly-avatar-compact" : ""}`}
+        className="skelly-avatar-popout"
         style={avatarStyle}
         data-testid={testId}
         aria-label={label}

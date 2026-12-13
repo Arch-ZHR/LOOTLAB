@@ -139,6 +139,7 @@ export default function Storefront() {
     if (!isAuthReady) return;
     if (!user) {
       setShowLockerHint(false);
+      setPendingLockerHintUserId(null);
       return;
     }
 
@@ -159,7 +160,6 @@ export default function Storefront() {
       } catch {
         // The hint still stays dismissed in memory for this session.
       }
-      if (signupJustCompleted) setPendingLockerHintUserId(null);
       return;
     }
     setShowLockerHint(false);
@@ -360,6 +360,7 @@ export default function Storefront() {
         // The hint is still dismissed for the current session.
       }
     }
+    setPendingLockerHintUserId(null);
     setShowLockerHint(false);
   }
   async function handleAccountAction(action: AccountAction) {
