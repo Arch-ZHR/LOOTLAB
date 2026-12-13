@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Heart, LogOut, Menu, Minus, Package, Plus, Printer, Search, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, Heart, LogOut, Menu, Minus, Package, Pencil, Plus, Printer, Search, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
 import type { Product } from "../products.js";
 import { useProducts } from "../hooks/use-products";
 import { useAuthSession } from "../hooks/use-auth-session";
@@ -16,7 +16,7 @@ type ColorOption = { name: string; value: string; shadow: string };
 type AccountAction = "profile" | "favorites" | "orders" | "logout";
 type AuthToast = { mode: "signup" | "login" | "locker" | "error"; message: string; detail?: string };
 const accountActions = [
-  { key: "profile", label: "Skelly Locker", icon: UserRound },
+  { key: "profile", label: "My profile", icon: UserRound },
   { key: "favorites", label: "My favorites", icon: Heart },
   { key: "orders", label: "My orders", icon: Package },
   { key: "logout", label: "Log out", icon: LogOut },
@@ -27,6 +27,15 @@ const colors: ColorOption[] = [
   { name: "Lilac", value: "#B89CFF", shadow: "#59419A" },
   { name: "Tangerine", value: "#FFAA54", shadow: "#9A4C18" },
 ];
+const profileGlowColors: Record<LockerSettings["glowColor"], string> = {
+  magenta: "#FF2E88",
+  cyan: "#2EE6D6",
+  gold: "#F5C542",
+  purple: "#9B5CFF",
+  green: "#3DDC84",
+};
+const lockerHintPendingKey = (userId: string) => `loot-lab-locker-hint-pending:${userId}`;
+const lockerHintSeenKey = (userId: string) => `loot-lab-locker-hint-seen:${userId}`;
 const getSaved = <T,>(key: string, fallback: T): T => {
   try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; }
 };
@@ -34,6 +43,7 @@ const money = (amount: number) => `KWD ${amount.toFixed(3)}`;
 
 export default function Storefront() {
   const { products, nameplateProduct, status: productsStatus, showLoading, retry } = useProducts();
+  // Wait for Supabase to restore the saved session before showing account-only UI.
   const { user, isAuthReady } = useAuthSession();
   const { profile, setProfile, isProfileLoading } = useProfile(user, isAuthReady);
   const [query, setQuery] = useState("");
@@ -64,7 +74,8 @@ export default function Storefront() {
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"orders" | null>(null);
   const [lockerOpen, setLockerOpen] = useState(false);
-  const [profileCustomized, setProfileCustomized] = useState(false);
+  const [showLockerHint, setShowLockerHint] = useState(false);
+  const [pendingLockerHintUserId, setPendingLockerHintUserId] = useState<string | null>(null);
   const [saveCheckoutDetails, setSaveCheckoutDetails] = useState(false);
   const [editingSavedCheckout, setEditingSavedCheckout] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
@@ -117,23 +128,35 @@ export default function Storefront() {
     return () => window.clearTimeout(timer);
   }, [authToast]);
   useEffect(() => {
-    if (!user || !profile || profile.id !== user.id) {
-      setProfileCustomized(false);
+    // The signup tip appears once for each account, even if the user refreshes.
+    if (!isAuthReady) return;
+    if (!user) {
+      setShowLockerHint(false);
       return;
     }
-    let savedOnThisDevice = false;
+
+    const signupJustCompleted = pendingLockerHintUserId === user.id;
+    let signupIsPending = false;
+    let hintWasSeen = false;
     try {
-      savedOnThisDevice = localStorage.getItem(`loot-lab-profile-customized:${user.id}`) === "true";
+      signupIsPending = localStorage.getItem(lockerHintPendingKey(user.id)) === "true";
+      hintWasSeen = localStorage.getItem(lockerHintSeenKey(user.id)) === "true";
     } catch {
-      // The profile settings still work if this browser blocks local storage.
+      // The hint can still appear in this session if local storage is blocked.
     }
-    const changedFromDefaults =
-      profile.avatarPose !== DEFAULT_PROFILE_SETTINGS.avatarPose ||
-      profile.glowColor !== DEFAULT_PROFILE_SETTINGS.glowColor ||
-      profile.badgeShape !== DEFAULT_PROFILE_SETTINGS.badgeShape ||
-      profile.title !== DEFAULT_PROFILE_SETTINGS.title;
-    setProfileCustomized(savedOnThisDevice || changedFromDefaults);
-  }, [profile, user?.id]);
+    if (signupJustCompleted || signupIsPending) {
+      setShowLockerHint(!hintWasSeen);
+      try {
+        localStorage.setItem(lockerHintSeenKey(user.id), "true");
+        localStorage.removeItem(lockerHintPendingKey(user.id));
+      } catch {
+        // The hint still stays dismissed in memory for this session.
+      }
+      if (signupJustCompleted) setPendingLockerHintUserId(null);
+      return;
+    }
+    setShowLockerHint(false);
+  }, [isAuthReady, pendingLockerHintUserId, user?.id]);
   useEffect(() => {
     checkoutTouched.current = false;
     checkoutPrefilledFor.current = null;
@@ -154,6 +177,7 @@ export default function Storefront() {
     setLockerOpen(false);
     setAccountPanel(null);
     setAccountMenuOpen(false);
+    setMobileMenu(false);
   }, [user?.id]);
   useEffect(() => {
     if (!user || !profile || profile.id !== user.id || isProfileLoading) return;
@@ -258,6 +282,14 @@ export default function Storefront() {
   }
   function handleAuthSuccess(result: AuthSuccess) {
     setAuthOpen(false);
+    if (result.mode === "signup") {
+      setPendingLockerHintUserId(result.userId);
+      try {
+        localStorage.setItem(lockerHintPendingKey(result.userId), "true");
+      } catch {
+        // The pending hint can still show during this session.
+      }
+    }
     // Auth updates the account display only; cart and favorites stay in local storage.
     setAuthToast({
       mode: result.mode,
@@ -267,6 +299,17 @@ export default function Storefront() {
           : `Welcome back, ${result.displayName}!`,
       detail: result.needsEmailConfirmation ? "Check your inbox to confirm your account." : undefined,
     });
+  }
+  function dismissLockerHint() {
+    if (user) {
+      try {
+        localStorage.setItem(lockerHintSeenKey(user.id), "true");
+        localStorage.removeItem(lockerHintPendingKey(user.id));
+      } catch {
+        // The hint is still dismissed for the current session.
+      }
+    }
+    setShowLockerHint(false);
   }
   async function handleAccountAction(action: AccountAction) {
     setAccountMenuOpen(false);
@@ -327,12 +370,6 @@ export default function Storefront() {
         checkoutArea: current?.checkoutArea ?? null,
         checkoutDelivery: current?.checkoutDelivery ?? null,
       }));
-      try {
-        localStorage.setItem(`loot-lab-profile-customized:${user.id}`, "true");
-      } catch {
-        // The saved database choices still work if this browser blocks local storage.
-      }
-      setProfileCustomized(true);
       setAuthToast({ mode: "locker", message: "Skelly saved! 💀✨" });
       return true;
     } catch (error) {
@@ -582,31 +619,35 @@ export default function Storefront() {
           <div className="header-actions">
             <button className="icon-btn" type="button" aria-label={searchOpen ? "Close search" : "Open search"} aria-expanded={searchOpen} data-testid="button-toggle-search" onClick={() => setSearchOpen((open) => !open)}>{searchOpen ? <X size={19} /> : <Search size={19} />}</button>
             <button className="icon-btn" type="button" aria-label={`Favorites, ${favorites.length} items`} aria-expanded={favoritesOpen} data-testid="button-open-favorites" onClick={() => { setFavoritesOpen((open) => !open); setCartOpen(false); }}><Heart size={19} /><span className="count">{favorites.length}</span></button>
+            {isAuthReady && user && (
+              <div className="account-anchor" ref={accountMenuRef}>
+                <button
+                  className="account-avatar-trigger"
+                  type="button"
+                  aria-label={`Account menu for ${accountName}`}
+                  aria-expanded={accountMenuOpen}
+                  aria-describedby={showLockerHint ? "locker-customization-hint" : undefined}
+                  data-testid="button-account-menu"
+                  onClick={() => {
+                    if (showLockerHint) dismissLockerHint();
+                    setAccountMenuOpen((open) => !open);
+                  }}
+                >
+                  <SkellyAvatar settings={profileSettings} customized fallbackInitial={accountInitial} size={40} testId="img-navbar-avatar" />
+                  {showLockerHint && <span className="account-hint-dot" aria-hidden="true" />}
+                </button>
+                {showLockerHint && (
+                  <div className="account-hint-tooltip" id="locker-customization-hint" role="tooltip" data-testid="hint-locker-customize">
+                    <span>Make it yours: customize your Skelly</span>
+                    <button type="button" aria-label="Dismiss customization tip" data-testid="button-dismiss-locker-hint" onClick={dismissLockerHint}><X size={13} /></button>
+                  </div>
+                )}
+                {accountMenuOpen && <div className="account-menu" role="menu" aria-label="Account menu">{renderAccountActions("account-menu-actions")}</div>}
+              </div>
+            )}
             <button className="icon-btn" type="button" aria-label={`Open bag, ${count} items`} data-testid="button-open-cart" onClick={() => { setFavoritesOpen(false); setCartOpen(true); }}><ShoppingBag size={19} /><span className="count">{count}</span></button>
-            <div className="desktop-auth" ref={accountMenuRef}>
-              {isAuthReady ? user ? (
-                <>
-                  <button
-                    className="account-trigger"
-                    type="button"
-                    aria-label={`Account menu for ${accountName}`}
-                    aria-expanded={accountMenuOpen}
-                    data-testid="button-account-menu"
-                    onClick={() => setAccountMenuOpen((open) => !open)}
-                  >
-                    <SkellyAvatar
-                      settings={profileSettings}
-                      customized={profileCustomized}
-                      fallbackInitial={accountInitial}
-                      showTitle
-                      size={48}
-                    />
-                    <span className="account-trigger-name">{accountName}</span>
-                    <ChevronDown size={14} />
-                  </button>
-                  {accountMenuOpen && <div className="account-menu" role="menu" aria-label="Account menu">{renderAccountActions("account-menu-actions")}</div>}
-                </>
-              ) : (
+            <div className="desktop-auth">
+              {isAuthReady ? user ? null : (
                 <button className="auth-nav-button" type="button" data-testid="button-login" onClick={() => openAuth("login")}>Log in</button>
               ) : <span className="auth-nav-placeholder" aria-hidden="true" />}
             </div>
@@ -618,26 +659,32 @@ export default function Storefront() {
           <nav className="mobile-nav" aria-label="Mobile navigation">
             <a href="#products" data-testid="link-mobile-shop" onClick={() => setMobileMenu(false)}>Shop <ArrowRight size={16} /></a>
             <a href="#custom" data-testid="link-mobile-custom-prints" onClick={() => setMobileMenu(false)}>Custom Prints <ArrowRight size={16} /></a>
-            {isAuthReady && (user ? (
-              <>
-                <div className="mobile-account-summary">
-                  <SkellyAvatar
-                    settings={profileSettings}
-                    customized={profileCustomized}
-                    fallbackInitial={accountInitial}
-                    size={48}
-                  />
-                  <span>{accountName}</span>
-                </div>
-                {renderAccountActions("mobile-account-actions")}
-              </>
-            ) : (
+            {isAuthReady && !user && (
               <button className="mobile-auth-button" type="button" data-testid="button-mobile-login" onClick={() => openAuth("login")}>Log in <ArrowRight size={16} /></button>
-            ))}
+            )}
           </nav>
         )}
         {favoritesOpen && <aside className="favorites-pop" aria-label="Your favorites"><div className="drawer-head"><div><span className="kicker">SAVED FOR LATER</span><h2>Your favorites <small>{favoriteProducts.length}</small></h2></div><button className="icon-btn" type="button" aria-label="Close favorites" data-testid="button-close-favorites" onClick={() => setFavoritesOpen(false)}><X size={18} /></button></div>{favoriteProducts.length ? favoriteProducts.map((product) => <div className="favorite-row" key={product.id} data-testid={`favorite-item-${product.id}`}><img src={product.images[0]} alt="" /><div><b>{product.name}</b><small>{money(product.price)}</small></div><button className="small-action secondary" type="button" data-testid={`button-favorite-add-${product.id}`} onClick={() => addToCart(product)}>Add</button><button className="icon-btn" type="button" aria-label={`Remove ${product.name} from favorites`} data-testid={`button-unfavorite-${product.id}`} onClick={() => toggleFavorite(product.id)}><Heart size={16} fill="currentColor" /></button></div>) : <div className="favorites-empty"><Heart size={24} /><h3>No saved loot yet.</h3><p>Tap a heart to keep a piece close.</p></div>}</aside>}
       </header>
+      {isAuthReady && user && (
+        <section
+          className={`player-strip${showLockerHint ? " has-locker-hint" : ""}`}
+          aria-label="Your player profile"
+          data-testid="player-strip"
+          style={{ "--player-glow": profileGlowColors[profileSettings.glowColor] } as CSSProperties}
+        >
+          <div className="player-strip-profile">
+            <SkellyAvatar settings={profileSettings} customized fallbackInitial={accountInitial} size={56} testId="img-player-strip-avatar" />
+            <div className="player-strip-copy">
+              <span>Welcome back, <strong>{accountName}</strong></span>
+              <b data-testid="text-player-strip-title">{profileSettings.title}</b>
+            </div>
+          </div>
+          <button className="player-strip-customize" type="button" data-testid="button-player-strip-customize" onClick={() => { setAccountMenuOpen(false); setLockerOpen(true); }}>
+            <Pencil size={13} /> Customize
+          </button>
+        </section>
+      )}
       <section className="hero" aria-labelledby="hero-title"><div className="hero-grid" aria-hidden="true" /><div className="hero-inner"><div className="hero-copy"><span className="eyebrow"><i /> MADE IN KUWAIT, MADE FOR YOUR WORLD</span><h1 id="hero-title">Built Layer by Layer,<br /><em>Loved Level by Level.</em></h1><p>3D-printed decor and merch for gamers and anime fans.</p><div className="hero-actions"><a className="primary-cta" href="#products" data-testid="link-hero-shop">Shop the Drop <ArrowRight size={18} /></a><a className="custom-link" href="#custom" data-testid="link-hero-custom">or design your own <span>→</span></a></div></div><div className="hero-art"><div className="orbit" /><div className="orbit cyan" /><img src="/images/loot-lab-hero-chest.png" alt="Magenta and cyan 3D-printed LOOT LAB treasure chest" /><span className="stamp">PRINTED<br />IN LAYERS</span></div></div></section>
       <section className="section" id="products" aria-label="Shop the drop">
         <div className="section-heading"><div><span className="kicker">LOOT LAB / THE DROP</span><h2>Find your <em>next favorite.</em></h2><p>Freshly printed pieces for your setup.</p></div><span className="piece-count" data-testid="text-product-count">{String(filtered.length).padStart(2, "0")} PIECES</span></div>
@@ -661,5 +708,5 @@ export default function Storefront() {
 }
 
 function LogoMark() {
-  return <svg className="brand-mark" viewBox="0 0 48 40" role="img" aria-label="Pixel-art loot chest"><path d="M9 7h5V4h20v3h5v4h4v19h-4v4H9v-4H5V11h4z" fill="#181A2B" stroke="#FF2E88" strokeWidth="2" strokeLinejoin="miter" /><path d="M10 13h28M8 18h32M8 23h32M10 28h28" stroke="#FF2E88" strokeWidth="2" /><path d="M21 18v10h6V18M21 22h6" fill="none" stroke="#2EE6D6" strokeWidth="2" /><path d="M14 7h20" stroke="#2EE6D6" strokeWidth="2" /></svg>;
+  return <img className="brand-mark" src="/images/loot-chest.png" alt="" aria-hidden="true" />;
 }

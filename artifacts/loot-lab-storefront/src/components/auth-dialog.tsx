@@ -20,6 +20,7 @@ export type AuthMode = "login" | "signup";
 export type AuthSuccess = {
   mode: AuthMode;
   displayName: string;
+  userId: string;
   needsEmailConfirmation: boolean;
 };
 
@@ -140,6 +141,7 @@ export function AuthDialog({
         onSuccess({
           mode,
           displayName: values.displayName.trim(),
+          userId: data.user.id,
           needsEmailConfirmation: !data.session,
         });
         return;
@@ -156,6 +158,7 @@ export function AuthDialog({
           String(data.user.user_metadata?.display_name ?? "").trim() ||
           data.user.email ||
           values.email.trim(),
+        userId: data.user.id,
         needsEmailConfirmation: false,
       });
     } catch (error) {

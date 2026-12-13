@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import type { CSSProperties } from "react";
 import { useForm } from "react-hook-form";
-import { X } from "lucide-react";
-import { Form, FormControl, FormField, FormItem, FormLabel } from "@/components/ui/form";
+import { Check, Pencil, X } from "lucide-react";
+import { Form, FormControl, FormField, FormItem } from "@/components/ui/form";
 import type { LockerSettings } from "./SkellyAvatar";
 import { SkellyAvatar } from "./SkellyAvatar";
 import "./locker.css";
@@ -16,6 +16,8 @@ type SkellyLockerProps = {
   onSave: (values: LockerSettings) => Promise<boolean>;
 };
 
+type LockerTab = "pose" | "title" | "glow" | "badge";
+
 const poses: LockerSettings["avatarPose"][] = ["welcome", "thinking", "correct", "wrong", "loading", "results"];
 const colors: { name: LockerSettings["glowColor"]; hex: string }[] = [
   { name: "magenta", hex: "#FF2E88" },
@@ -28,6 +30,12 @@ const badges: LockerSettings["badgeShape"][] = ["circle", "hexagon", "pixel"];
 const titles: LockerSettings["title"][] = [
   "Loot Hunter", "Vault Keeper", "Anime Sage", "Pixel Knight",
   "Combo Master", "Side Quester", "Night Raider", "Treasure Goblin",
+];
+const tabs: { id: LockerTab; label: string; hint: string }[] = [
+  { id: "pose", label: "Pose", hint: "Pick the Skelly that feels like you." },
+  { id: "title", label: "Title", hint: "Choose the title shown on your player card." },
+  { id: "glow", label: "Glow", hint: "Set the colour of your profile glow." },
+  { id: "badge", label: "Badge", hint: "Choose the shape behind your avatar." },
 ];
 const defaultSettings: LockerSettings = {
   displayName: "",
@@ -46,6 +54,8 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
   const [settings, setSettings] = useState<LockerSettings>({ ...defaultSettings, ...initialValues });
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [editingName, setEditingName] = useState(false);
+  const [activeTab, setActiveTab] = useState<LockerTab>("pose");
 
   useEffect(() => {
     if (!open) return;
@@ -53,6 +63,8 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
     setSettings(next);
     resetForm({ displayName: next.displayName });
     setError("");
+    setEditingName(false);
+    setActiveTab("pose");
   }, [open, initialValues, resetForm]);
 
   useEffect(() => {
@@ -120,7 +132,7 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
               settings={previewSettings}
               customized
               fallbackInitial={fallbackInitial}
-              size={220}
+              size={200}
               testId="img-locker-preview"
             />
           </div>
@@ -129,27 +141,25 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
               settings={previewSettings}
               customized
               fallbackInitial={fallbackInitial}
-              size={72}
+              size={54}
               testId="img-locker-player-card"
             />
             <div className="locker-preview-copy">
-              <strong data-testid="text-locker-preview-name">{previewSettings.displayName.trim() || "Your player name"}</strong>
+              <div className="locker-preview-name-row">
+                <strong data-testid="text-locker-preview-name">{previewSettings.displayName.trim() || "Your player name"}</strong>
+                <button
+                  type="button"
+                  className="locker-edit-name"
+                  aria-label={editingName ? "Finish editing display name" : "Edit display name"}
+                  aria-expanded={editingName}
+                  data-testid="button-edit-locker-display-name"
+                  onClick={() => setEditingName((current) => !current)}
+                >
+                  {editingName ? <Check size={13} /> : <Pencil size={13} />}
+                </button>
+              </div>
               <span data-testid="text-locker-preview-title">{settings.title}</span>
-            </div>
-          </div>
-          <span className="locker-preview-coordinate">LL / PROFILE CUSTOMIZER</span>
-        </aside>
-
-        <div className="locker-workspace">
-          <header className="locker-heading">
-            <span className="locker-kicker">PLAYER ID / 01</span>
-            <h2 id="locker-title">Skelly <em>Locker</em></h2>
-            <p>Make your corner of the loot lab yours.</p>
-          </header>
-
-          <Form {...form}>
-            <form className="locker-form" onSubmit={submit} noValidate>
-              <div className="locker-controls-scroll">
+              {editingName && (
                 <FormField
                   control={form.control}
                   name="displayName"
@@ -159,7 +169,7 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                   render={({ field, fieldState }) => (
                     <FormItem className="locker-name-field">
                       <div className="locker-label-row">
-                        <FormLabel htmlFor="locker-display-name">DISPLAY NAME</FormLabel>
+                        <label htmlFor="locker-display-name">DISPLAY NAME</label>
                         <span className="locker-counter" data-testid="text-name-character-count">{field.value.length}/20</span>
                       </div>
                       <FormControl>
@@ -183,8 +193,40 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                     </FormItem>
                   )}
                 />
+              )}
+            </div>
+          </div>
+          <span className="locker-preview-coordinate">LL / PROFILE CUSTOMIZER</span>
+        </aside>
 
-                <fieldset className="locker-section">
+        <div className="locker-workspace">
+          <header className="locker-heading">
+            <span className="locker-kicker">PLAYER ID / 01</span>
+            <h2 id="locker-title">Skelly <em>Locker</em></h2>
+            <p>Make your corner of the loot lab yours.</p>
+          </header>
+
+          <Form {...form}>
+            <form className="locker-form" onSubmit={submit} noValidate>
+              <nav className="locker-tabs" role="tablist" aria-label="Locker options">
+                {tabs.map((tab) => (
+                  <button
+                    key={tab.id}
+                    id={`locker-tab-${tab.id}`}
+                    className={`locker-tab${activeTab === tab.id ? " is-active" : ""}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={activeTab === tab.id}
+                    aria-controls={`locker-panel-${tab.id}`}
+                    data-testid={`tab-locker-${tab.id}`}
+                    onClick={() => setActiveTab(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </nav>
+              <div className="locker-controls-scroll" style={{ "--locker-glow": colors.find((color) => color.name === settings.glowColor)?.hex ?? "#FF2E88" } as CSSProperties}>
+                <fieldset className="locker-section locker-pose-section" data-active={activeTab === "pose"} id="locker-panel-pose" role="tabpanel" aria-labelledby="locker-tab-pose">
                   <legend><span>01</span> CHOOSE YOUR POSE</legend>
                   <div className="locker-pose-grid" role="group" aria-label="Skelly pose">
                     {poses.map((pose) => (
@@ -199,12 +241,14 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                       >
                         <span className="locker-pose-thumb"><img src={`/images/mascot/skelly-${pose}.png`} alt="" /></span>
                         <span>{pose}</span>
+                        {settings.avatarPose === pose && <Check className="locker-choice-check" size={13} aria-hidden="true" />}
                       </button>
                     ))}
                   </div>
+                  <p className="locker-tab-hint">{tabs[0].hint}</p>
                 </fieldset>
 
-                <fieldset className="locker-section locker-title-section">
+                <fieldset className="locker-section locker-title-section" data-active={activeTab === "title"} id="locker-panel-title" role="tabpanel" aria-labelledby="locker-tab-title">
                   <legend><span>02</span> PICK YOUR TITLE</legend>
                   <div className="locker-title-options" role="group" aria-label="Player title">
                     {titles.map((title) => (
@@ -217,12 +261,14 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                         onClick={() => updateSetting("title", title)}
                       >
                         {title}
+                        {settings.title === title && <Check className="locker-choice-check" size={12} aria-hidden="true" />}
                       </button>
                     ))}
                   </div>
+                  <p className="locker-tab-hint">{tabs[1].hint}</p>
                 </fieldset>
 
-                <fieldset className="locker-section locker-inline-section">
+                <fieldset className="locker-section locker-inline-section locker-glow-section" data-active={activeTab === "glow"} id="locker-panel-glow" role="tabpanel" aria-labelledby="locker-tab-glow">
                   <legend><span>03</span> GLOW COLOR</legend>
                   <div className="locker-glow-options" role="group" aria-label="Avatar glow color">
                     {colors.map((color) => (
@@ -237,12 +283,14 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                         style={{ "--swatch-color": color.hex } as CSSProperties}
                       >
                         <span />
+                        {settings.glowColor === color.name && <Check size={13} aria-hidden="true" />}
                       </button>
                     ))}
                   </div>
+                  <p className="locker-tab-hint">{tabs[2].hint}</p>
                 </fieldset>
 
-                <fieldset className="locker-section locker-inline-section locker-badge-section">
+                <fieldset className="locker-section locker-inline-section locker-badge-section" data-active={activeTab === "badge"} id="locker-panel-badge" role="tabpanel" aria-labelledby="locker-tab-badge">
                   <legend><span>04</span> BADGE SHAPE</legend>
                   <div className="locker-badge-options" role="group" aria-label="Avatar badge shape">
                     {badges.map((badge) => (
@@ -264,9 +312,11 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                           />
                         </span>
                         <span>{badge}</span>
+                        {settings.badgeShape === badge && <Check className="locker-choice-check" size={13} aria-hidden="true" />}
                       </button>
                     ))}
                   </div>
+                  <p className="locker-tab-hint">{tabs[3].hint}</p>
                 </fieldset>
               </div>
 
