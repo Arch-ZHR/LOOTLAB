@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
 import { ArrowLeft, ArrowRight, Check, Heart, LogOut, Menu, Minus, Package, Plus, Printer, Search, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
 import type { Product } from "../products.js";
+import { useCart, type CartLine } from "../hooks/use-cart";
 import { useProducts } from "../hooks/use-products";
 import { useAuthSession } from "../hooks/use-auth-session";
 import { AccountPanel } from "../components/account-panel";
@@ -11,7 +12,6 @@ import { supabase } from "../lib/supabase";
 import { DEFAULT_PROFILE_SETTINGS, useProfile } from "../hooks/use-profile";
 import { useStoreAccountData } from "../hooks/use-store-account-data";
 
-type CartLine = { productId: string; quantity: number; customText?: string; color?: string };
 type Stage = "shop" | "checkout" | "success";
 type ColorOption = { name: string; value: string; shadow: string };
 type AccountAction = "profile" | "favorites" | "orders" | "logout";
@@ -37,15 +37,13 @@ const profileGlowColors: Record<LockerSettings["glowColor"], string> = {
 };
 const lockerHintPendingKey = (userId: string) => `loot-lab-locker-hint-pending:${userId}`;
 const lockerHintSeenKey = (userId: string) => `loot-lab-locker-hint-seen:${userId}`;
-const getSaved = <T,>(key: string, fallback: T): T => {
-  try { const value = localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; }
-};
 const money = (amount: number) => `KWD ${amount.toFixed(3)}`;
 
 export default function Storefront() {
   const { products, nameplateProduct, status: productsStatus, showLoading, retry } = useProducts();
   // Wait for Supabase to restore the saved session before showing account-only UI.
   const { user, isAuthReady } = useAuthSession();
+  const { cart, setCart, flushAccountCart, clearForLogout } = useCart(user, isAuthReady);
   const { profile, setProfile, isProfileLoading } = useProfile(user, isAuthReady);
   const {
     favoriteIds: favorites,
@@ -60,7 +58,6 @@ export default function Storefront() {
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [category, setCategory] = useState<"All" | Product["category"]>("All");
-  const [cart, setCart] = useState<CartLine[]>(() => getSaved("loot-lab-cart", []));
   const [pendingFavoriteIds, setPendingFavoriteIds] = useState<Set<string>>(() => new Set());
   const [favoritesOpen, setFavoritesOpen] = useState(false);
   const [cartOpen, setCartOpen] = useState(false);
@@ -132,7 +129,6 @@ export default function Storefront() {
   }), [accountName, profile]);
   const hasSavedCheckout = Boolean(profile?.checkoutName && profile.checkoutPhone && profile.checkoutArea);
 
-  useEffect(() => { try { localStorage.setItem("loot-lab-cart", JSON.stringify(cart)); } catch { /* cart remains in memory */ } }, [cart]);
   useEffect(() => {
     if (!authToast) return;
     const timer = window.setTimeout(() => setAuthToast(null), 3000);
@@ -345,7 +341,7 @@ export default function Storefront() {
         // The pending hint can still show during this session.
       }
     }
-    // Login imports local favorites into the account; the cart stays in local storage.
+    // Auth state imports guest favorites and merges the device cart into account storage.
     setAuthToast({
       mode: result.mode,
       message:
@@ -389,8 +385,20 @@ export default function Storefront() {
       return;
     }
     try {
+      // Finish the account save before logout clears this device's cart and favorites.
+      if (!(await flushAccountCart())) {
+        setAuthToast({ mode: "error", message: "Couldn't save your cart. Try again before logging out." });
+        return;
+      }
       const { error } = await supabase.auth.signOut();
       if (error) throw error;
+      clearForLogout();
+      setFavoriteIds([]);
+      try {
+        localStorage.removeItem("loot-lab-favorites");
+      } catch {
+        // The favorites still clear from memory if this browser blocks local storage.
+      }
     } catch {
       setAuthToast({ mode: "error", message: "We couldn't log out. Please try again." });
     }
