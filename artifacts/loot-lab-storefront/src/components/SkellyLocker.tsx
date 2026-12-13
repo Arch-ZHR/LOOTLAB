@@ -199,8 +199,26 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                   </div>
                 </fieldset>
 
+                <fieldset className="locker-section locker-title-section">
+                  <legend><span>02</span> PICK YOUR TITLE</legend>
+                  <div className="locker-title-options" role="group" aria-label="Player title">
+                    {titles.map((title) => (
+                      <button
+                        key={title}
+                        className={`locker-title-option${settings.title === title ? " is-selected" : ""}`}
+                        type="button"
+                        aria-pressed={settings.title === title}
+                        data-testid={`button-title-${title.toLowerCase().replaceAll(" ", "-")}`}
+                        onClick={() => updateSetting("title", title)}
+                      >
+                        {title}
+                      </button>
+                    ))}
+                  </div>
+                </fieldset>
+
                 <fieldset className="locker-section locker-inline-section">
-                  <legend><span>02</span> GLOW COLOR</legend>
+                  <legend><span>03</span> GLOW COLOR</legend>
                   <div className="locker-glow-options" role="group" aria-label="Avatar glow color">
                     {colors.map((color) => (
                       <button
@@ -220,7 +238,7 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                 </fieldset>
 
                 <fieldset className="locker-section locker-inline-section locker-badge-section">
-                  <legend><span>03</span> BADGE SHAPE</legend>
+                  <legend><span>04</span> BADGE SHAPE</legend>
                   <div className="locker-badge-options" role="group" aria-label="Avatar badge shape">
                     {badges.map((badge) => (
                       <button
@@ -231,26 +249,15 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                         data-testid={`button-badge-${badge}`}
                         onClick={() => updateSetting("badgeShape", badge)}
                       >
-                        <span className={`locker-shape-sample locker-shape-${badge}`} aria-hidden="true" />
+                        <span className="locker-badge-face" aria-hidden="true">
+                          <SkellyAvatar
+                            settings={{ ...previewSettings, badgeShape: badge }}
+                            customized
+                            fallbackInitial={fallbackInitial}
+                            size={20}
+                          />
+                        </span>
                         <span>{badge}</span>
-                      </button>
-                    ))}
-                  </div>
-                </fieldset>
-
-                <fieldset className="locker-section locker-title-section">
-                  <legend><span>04</span> PICK YOUR TITLE</legend>
-                  <div className="locker-title-options" role="group" aria-label="Player title">
-                    {titles.map((title) => (
-                      <button
-                        key={title}
-                        className={`locker-title-option${settings.title === title ? " is-selected" : ""}`}
-                        type="button"
-                        aria-pressed={settings.title === title}
-                        data-testid={`button-title-${title.toLowerCase().replaceAll(" ", "-")}`}
-                        onClick={() => updateSetting("title", title)}
-                      >
-                        {title}
                       </button>
                     ))}
                   </div>
