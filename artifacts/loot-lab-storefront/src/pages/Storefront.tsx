@@ -599,6 +599,7 @@ export default function Storefront() {
                       customized={profileCustomized}
                       fallbackInitial={accountInitial}
                       showTitle
+                      size={48}
                     />
                     <span className="account-trigger-name">{accountName}</span>
                     <ChevronDown size={14} />
@@ -624,6 +625,7 @@ export default function Storefront() {
                     settings={profileSettings}
                     customized={profileCustomized}
                     fallbackInitial={accountInitial}
+                    size={48}
                   />
                   <span>{accountName}</span>
                 </div>

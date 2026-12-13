@@ -116,17 +116,22 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
           <div className="locker-preview-stage" data-testid="preview-skelly-stage" style={{ "--avatar-glow": colors.find((color) => color.name === settings.glowColor)?.hex ?? "#FF2E88" } as CSSProperties}>
             <span className="locker-orbit locker-orbit-one" />
             <span className="locker-orbit locker-orbit-two" />
-            <div className={`locker-full-badge locker-shape-${settings.badgeShape}`}>
-              <img
-                className="locker-full-skelly"
-                src={`/images/mascot/skelly-${settings.avatarPose}.png`}
-                alt={`Skelly in the ${settings.avatarPose} pose`}
-                data-testid="img-locker-preview"
-              />
-            </div>
+            <SkellyAvatar
+              settings={previewSettings}
+              customized
+              fallbackInitial={fallbackInitial}
+              size={220}
+              testId="img-locker-preview"
+            />
           </div>
           <div className="locker-preview-identity">
-            <SkellyAvatar settings={previewSettings} customized fallbackInitial={fallbackInitial} />
+            <SkellyAvatar
+              settings={previewSettings}
+              customized
+              fallbackInitial={fallbackInitial}
+              size={72}
+              testId="img-locker-player-card"
+            />
             <div className="locker-preview-copy">
               <strong data-testid="text-locker-preview-name">{previewSettings.displayName.trim() || "Your player name"}</strong>
               <span data-testid="text-locker-preview-title">{settings.title}</span>
@@ -254,7 +259,8 @@ export function SkellyLocker({ open, initialValues, onClose, onSave }: SkellyLoc
                             settings={{ ...previewSettings, badgeShape: badge }}
                             customized
                             fallbackInitial={fallbackInitial}
-                            size={20}
+                            size={40}
+                            testId={`img-locker-badge-${badge}`}
                           />
                         </span>
                         <span>{badge}</span>

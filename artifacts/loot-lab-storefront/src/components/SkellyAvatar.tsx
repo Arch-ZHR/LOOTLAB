@@ -9,41 +9,13 @@ export type LockerSettings = {
   title: string;
 };
 
-type AvatarCrop = {
-  x: number;
-  y: number;
-  scale: number;
-};
-
-// Each pose needs its own crop because Skelly's face moves between the source images.
-export const AVATAR_CROPS: Record<LockerSettings["avatarPose"], AvatarCrop> = {
-  welcome: { x: 45, y: 29, scale: 3.15 },
-  thinking: { x: 49, y: 30, scale: 3.1 },
-  correct: { x: 50, y: 28, scale: 3.1 },
-  wrong: { x: 45, y: 32, scale: 2.9 },
-  loading: { x: 48, y: 52, scale: 3.05 },
-  results: { x: 50, y: 29, scale: 3.1 },
-};
-
-export function getAvatarCropStyle(pose: LockerSettings["avatarPose"]): CSSProperties {
-  const crop = AVATAR_CROPS[pose];
-  const size = crop.scale * 100;
-  // The PNGs and badges are both square, so size and offsets center the face precisely.
-  return {
-    width: `${size}%`,
-    height: `${size}%`,
-    left: `${50 - crop.x * crop.scale}%`,
-    top: `${50 - crop.y * crop.scale}%`,
-    objectPosition: `${crop.x}% ${crop.y}%`,
-  } as CSSProperties;
-}
-
 type SkellyAvatarProps = {
   settings: LockerSettings;
   customized: boolean;
   fallbackInitial: string;
   showTitle?: boolean;
   size?: number;
+  testId?: string;
 };
 
 const glowMap: Record<LockerSettings["glowColor"], string> = {
@@ -54,30 +26,58 @@ const glowMap: Record<LockerSettings["glowColor"], string> = {
   green: "#3DDC84",
 };
 
-export function SkellyAvatar({ settings, customized, fallbackInitial, showTitle = false, size = 36 }: SkellyAvatarProps) {
+export function SkellyAvatar({
+  settings,
+  customized,
+  fallbackInitial,
+  showTitle = false,
+  size = 48,
+  testId = "img-profile-avatar",
+}: SkellyAvatarProps) {
+  const shape = customized ? settings.badgeShape : "circle";
   const glow = glowMap[settings.glowColor];
+  const avatarStyle = {
+    "--avatar-glow": glow,
+    "--avatar-size": `${size}px`,
+    "--avatar-total-height": `${size * 1.25}px`,
+  } as CSSProperties;
+  const label = customized
+    ? `${settings.displayName || "Player"} avatar, ${settings.title}`
+    : `${fallbackInitial} profile avatar`;
+
   return (
     <span className={`skelly-avatar-wrap${showTitle ? " has-title" : ""}`} data-testid="skelly-avatar">
       <span
-        className={`skelly-avatar-badge skelly-avatar-${settings.badgeShape}${customized ? " is-customized" : " is-fallback"}`}
-        style={{ "--avatar-glow": glow, "--avatar-size": `${size}px` } as CSSProperties}
-        data-testid="img-profile-avatar"
-        aria-label={customized ? `${settings.displayName || "Player"} avatar, ${settings.title}` : `${fallbackInitial} profile avatar`}
+        className="skelly-avatar-popout"
+        style={avatarStyle}
+        data-testid={testId}
+        aria-label={label}
         role="img"
       >
+        <span className={`skelly-avatar-badge skelly-avatar-${shape}`} aria-hidden="true" />
         {customized ? (
-          <img
-            className="skelly-avatar-crop"
-            src={`/images/mascot/skelly-${settings.avatarPose}.png`}
-            style={getAvatarCropStyle(settings.avatarPose)}
-            alt=""
-            aria-hidden="true"
-          />
+          <>
+            <span className="skelly-avatar-figure skelly-avatar-figure-top" aria-hidden="true">
+              <img src={`/images/mascot/skelly-pop-${settings.avatarPose}.png`} alt="" />
+            </span>
+            <span
+              className={`skelly-avatar-figure skelly-avatar-figure-lower skelly-avatar-${shape}`}
+              aria-hidden="true"
+            >
+              <img src={`/images/mascot/skelly-pop-${settings.avatarPose}.png`} alt="" />
+            </span>
+          </>
         ) : (
-          <span className="skelly-avatar-initial" aria-hidden="true">{fallbackInitial.slice(0, 1).toUpperCase()}</span>
+          <span className="skelly-avatar-initial" aria-hidden="true">
+            {fallbackInitial.slice(0, 1).toUpperCase()}
+          </span>
         )}
       </span>
-      {showTitle && customized && <span className="skelly-avatar-title" data-testid="text-avatar-title">{settings.title}</span>}
+      {showTitle && customized && (
+        <span className="skelly-avatar-title" data-testid="text-avatar-title">
+          {settings.title}
+        </span>
+      )}
     </span>
   );
 }
