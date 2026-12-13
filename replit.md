@@ -9,7 +9,8 @@ A Kuwait-focused storefront for original gamer and anime merch, locally 3D-print
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-server run dev` — run the separate shared API service
-- Storefront runtime does not require a database or environment secrets.
+- Storefront uses the owner's Supabase project for products, Auth, and user profiles.
+- The browser client reads only `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY`; never use Replit's built-in database or a service-role key.
 
 ## Stack
 
@@ -27,9 +28,10 @@ A Kuwait-focused storefront for original gamer and anime merch, locally 3D-print
 
 ## Architecture decisions
 
-- The storefront is intentionally frontend-only; cart and favorites persist in browser localStorage.
+- The storefront uses the shared Supabase client for product and profile data; Row Level Security limits profile access to the signed-in user.
+- Cart and favorites persist in browser localStorage and are not cleared by login or signup.
 - Checkout creates a local demo order confirmation only. KNET and Cash on Delivery are display choices, not payment integrations.
-- No account, order API, database, or inventory synchronization is connected.
+- Orders are not persisted, and inventory is not synchronized.
 
 ## Product
 

@@ -41,10 +41,6 @@
 
 .account-panel { position:relative; width:min(470px,100%); padding:38px; border:1px solid #9a9cb540; border-radius:10px; background:#181a2b; box-shadow:0 24px 80px #0009; }
 .account-panel .kicker { display:block; padding-right:38px; }
-.account-profile-details { display:flex; align-items:center; gap:15px; margin-top:24px; padding:17px; border:1px solid #9a9cb52b; border-radius:7px; background:#0e0f1a; }
-.account-profile-avatar { width:46px; height:46px; font-size:18px; }
-.account-profile-details strong { font:600 14px 'Chakra Petch'; }
-.account-profile-details p { margin:5px 0 0; color:var(--muted); font-size:11px; overflow-wrap:anywhere; }
 .account-orders-empty { margin-top:20px; padding:18px; border:1px dashed #9a9cb540; border-radius:7px; color:var(--muted); font-size:12px; line-height:1.65; }
 .account-orders-empty p { margin:0 0 8px; color:var(--text); }
 .account-orders-empty small { font-size:10px; }
@@ -57,6 +53,18 @@
 .auth-toast-close:hover { color:var(--text); background:#ffffff10; }
 .success-signup { display:flex; flex-direction:column; align-items:center; gap:8px; margin:0 0 22px; padding:14px 22px; border:1px solid #ff2e8840; border-radius:6px; background:#ff2e8809; }
 .success-signup p { margin:0; color:var(--text)!important; font-size:11px!important; }
+.checkout-saved-summary { display:flex; flex-direction:column; gap:7px; margin:0 0 18px; padding:15px; border:1px solid #2ee6d644; border-radius:6px; background:#2ee6d609; }
+.checkout-saved-summary strong { color:var(--text); font:600 13px 'Chakra Petch'; }
+.checkout-saved-summary>span:not(.kicker) { color:var(--muted); font-size:11px; }
+.checkout-saved-summary small { color:var(--muted); font-size:9px; }
+.checkout-edit-details { align-self:flex-start; padding:2px 0; border:0; background:none; color:var(--cyan); font:600 10px 'Chakra Petch'; text-decoration:underline; text-underline-offset:3px; }
+.save-checkout-toggle { display:flex; align-items:flex-start; gap:9px; margin:17px 0 4px; color:var(--muted); font:500 10px/1.5 'Chakra Petch'; cursor:pointer; }
+.save-checkout-toggle input { width:16px; height:16px; flex:none; margin:0; accent-color:var(--pink); }
+.quick-actions-row { display:flex; align-items:stretch; gap:9px; margin-top:14px; }
+.quick-actions-row .quick-add { flex:1; min-width:0; margin-top:0; }
+.quick-buy-now { display:flex; min-width:100px; min-height:46px; align-items:center; justify-content:center; gap:7px; padding:0 13px; border:1px solid #2ee6d673; border-radius:4px; background:#2ee6d60b; color:var(--cyan); font:700 11px 'Chakra Petch'; white-space:nowrap; }
+.quick-buy-now:hover:not(:disabled) { background:#2ee6d61c; box-shadow:0 0 15px #2ee6d61f; }
+.quick-buy-now:disabled { opacity:.48; cursor:not-allowed; }
 @keyframes toast-in { from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:translateY(0)} }
 
 @media(max-width:760px) {
@@ -69,6 +77,8 @@
   .auth-tabs { margin-bottom:23px; }
   .account-panel { padding:32px 24px 25px; }
   .auth-toast { right:16px; bottom:16px; }
+  .quick-actions-row { gap:7px; }
+  .quick-buy-now { min-width:90px; padding:0 9px; }
 }
 
 @media(max-width:420px) {

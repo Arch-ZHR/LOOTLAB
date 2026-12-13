@@ -1,15 +1,10 @@
 import { X } from "lucide-react";
 
 type AccountPanelProps = {
-  view: "profile" | "orders";
-  displayName: string;
-  email: string;
   onClose: () => void;
 };
 
-export function AccountPanel({ view, displayName, email, onClose }: AccountPanelProps) {
-  const isProfile = view === "profile";
-
+export function AccountPanel({ onClose }: AccountPanelProps) {
   return (
     <div
       className="overlay account-panel-overlay"
@@ -23,35 +18,23 @@ export function AccountPanel({ view, displayName, email, onClose }: AccountPanel
         role="dialog"
         aria-modal="true"
         aria-labelledby="account-panel-title"
-        data-testid={`dialog-account-${view}`}
+        data-testid="dialog-account-orders"
       >
         <button
           className="close-btn"
           type="button"
-          aria-label={`Close ${isProfile ? "profile" : "orders"}`}
+          aria-label="Close orders"
           data-testid="button-close-account-panel"
           onClick={onClose}
         >
           <X size={19} />
         </button>
-        <span className="kicker">LOOT LAB / {isProfile ? "PLAYER PROFILE" : "ORDER LOG"}</span>
-        <h2 id="account-panel-title">{isProfile ? "My profile" : "My orders"}</h2>
-        {isProfile ? (
-          <div className="account-profile-details">
-            <span className="account-avatar account-profile-avatar">
-              {displayName.slice(0, 1).toUpperCase()}
-            </span>
-            <div>
-              <strong data-testid="text-account-name">{displayName}</strong>
-              <p data-testid="text-account-email">{email}</p>
-            </div>
-          </div>
-        ) : (
-          <div className="account-orders-empty">
-            <p>Order history will appear here when orders are saved to accounts.</p>
-            <small>Shopping and checkout are still available without logging in.</small>
-          </div>
-        )}
+        <span className="kicker">LOOT LAB / ORDER LOG</span>
+        <h2 id="account-panel-title">My orders</h2>
+        <div className="account-orders-empty">
+          <p>Order history will appear here when orders are saved to accounts.</p>
+          <small>Shopping and checkout are still available without logging in.</small>
+        </div>
       </section>
     </div>
   );

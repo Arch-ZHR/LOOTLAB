@@ -5,15 +5,18 @@ import { useProducts } from "../hooks/use-products";
 import { useAuthSession } from "../hooks/use-auth-session";
 import { AccountPanel } from "../components/account-panel";
 import { AuthDialog, type AuthMode, type AuthSuccess } from "../components/auth-dialog";
+import { SkellyAvatar } from "../components/SkellyAvatar";
+import { SkellyLocker, type LockerSettings } from "../components/SkellyLocker";
 import { supabase } from "../lib/supabase";
+import { DEFAULT_PROFILE_SETTINGS, useProfile } from "../hooks/use-profile";
 
 type CartLine = { productId: string; quantity: number; customText?: string; color?: string };
 type Stage = "shop" | "checkout" | "success";
 type ColorOption = { name: string; value: string; shadow: string };
 type AccountAction = "profile" | "favorites" | "orders" | "logout";
-type AuthToast = { mode: "signup" | "login" | "error"; message: string; detail?: string };
+type AuthToast = { mode: "signup" | "login" | "locker" | "error"; message: string; detail?: string };
 const accountActions = [
-  { key: "profile", label: "My profile", icon: UserRound },
+  { key: "profile", label: "Skelly Locker", icon: UserRound },
   { key: "favorites", label: "My favorites", icon: Heart },
   { key: "orders", label: "My orders", icon: Package },
   { key: "logout", label: "Log out", icon: LogOut },
@@ -32,6 +35,7 @@ const money = (amount: number) => `KWD ${amount.toFixed(3)}`;
 export default function Storefront() {
   const { products, nameplateProduct, status: productsStatus, showLoading, retry } = useProducts();
   const { user, isAuthReady } = useAuthSession();
+  const { profile, setProfile, isProfileLoading } = useProfile(user, isAuthReady);
   const [query, setQuery] = useState("");
   const [searchOpen, setSearchOpen] = useState(false);
   const [category, setCategory] = useState<"All" | Product["category"]>("All");
@@ -45,6 +49,7 @@ export default function Storefront() {
   const [quickName, setQuickName] = useState("");
   const [quickColor, setQuickColor] = useState(colors[0].name);
   const [quickQuantity, setQuickQuantity] = useState(1);
+  const [buyNowLines, setBuyNowLines] = useState<CartLine[] | null>(null);
   const [buildName, setBuildName] = useState("");
   const [buildColor, setBuildColor] = useState(colors[0].name);
   const [stage, setStage] = useState<Stage>("shop");
@@ -57,10 +62,16 @@ export default function Storefront() {
   const [authInitialName, setAuthInitialName] = useState("");
   const [authToast, setAuthToast] = useState<AuthToast | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
-  const [accountPanel, setAccountPanel] = useState<"profile" | "orders" | null>(null);
+  const [accountPanel, setAccountPanel] = useState<"orders" | null>(null);
+  const [lockerOpen, setLockerOpen] = useState(false);
+  const [profileCustomized, setProfileCustomized] = useState(false);
+  const [saveCheckoutDetails, setSaveCheckoutDetails] = useState(false);
+  const [editingSavedCheckout, setEditingSavedCheckout] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
+  const checkoutTouched = useRef(false);
+  const checkoutPrefilledFor = useRef<string | null>(null);
   const checkoutFieldRefs = useRef<Record<"name" | "phone" | "area", HTMLInputElement | HTMLSelectElement | null>>({
     name: null,
     phone: null,
@@ -79,10 +90,24 @@ export default function Storefront() {
     const product = products.find((item) => item.id === line.productId);
     return sum + (product?.price ?? 0) * line.quantity;
   }, 0);
-  const accountName = user
-    ? String(user.user_metadata?.display_name ?? "").trim() || user.email || "Loot Hunter"
-    : "";
+  const checkoutLines = buyNowLines ?? cart;
+  const checkoutCount = checkoutLines.reduce((sum, line) => sum + line.quantity, 0);
+  const checkoutSubtotal = checkoutLines.reduce((sum, line) => {
+    const product = products.find((item) => item.id === line.productId);
+    return sum + (product?.price ?? 0) * line.quantity;
+  }, 0);
+  const accountName =
+    profile?.displayName.trim() ||
+    (user ? String(user.user_metadata?.display_name ?? "").trim() || user.email || "Loot Hunter" : "");
   const accountInitial = accountName.slice(0, 1).toUpperCase();
+  const profileSettings = useMemo<LockerSettings>(() => ({
+    displayName: profile?.displayName || accountName,
+    avatarPose: profile?.avatarPose ?? DEFAULT_PROFILE_SETTINGS.avatarPose,
+    glowColor: profile?.glowColor ?? DEFAULT_PROFILE_SETTINGS.glowColor,
+    badgeShape: profile?.badgeShape ?? DEFAULT_PROFILE_SETTINGS.badgeShape,
+    title: profile?.title ?? DEFAULT_PROFILE_SETTINGS.title,
+  }), [accountName, profile]);
+  const hasSavedCheckout = Boolean(profile?.checkoutName && profile.checkoutPhone && profile.checkoutArea);
 
   useEffect(() => { try { localStorage.setItem("loot-lab-favorites", JSON.stringify(favorites)); } catch { /* local-only preference */ } }, [favorites]);
   useEffect(() => { try { localStorage.setItem("loot-lab-cart", JSON.stringify(cart)); } catch { /* cart remains in memory */ } }, [cart]);
@@ -91,6 +116,62 @@ export default function Storefront() {
     const timer = window.setTimeout(() => setAuthToast(null), 3000);
     return () => window.clearTimeout(timer);
   }, [authToast]);
+  useEffect(() => {
+    if (!user || !profile || profile.id !== user.id) {
+      setProfileCustomized(false);
+      return;
+    }
+    let savedOnThisDevice = false;
+    try {
+      savedOnThisDevice = localStorage.getItem(`loot-lab-profile-customized:${user.id}`) === "true";
+    } catch {
+      // The profile settings still work if this browser blocks local storage.
+    }
+    const changedFromDefaults =
+      profile.avatarPose !== DEFAULT_PROFILE_SETTINGS.avatarPose ||
+      profile.glowColor !== DEFAULT_PROFILE_SETTINGS.glowColor ||
+      profile.badgeShape !== DEFAULT_PROFILE_SETTINGS.badgeShape ||
+      profile.title !== DEFAULT_PROFILE_SETTINGS.title;
+    setProfileCustomized(savedOnThisDevice || changedFromDefaults);
+  }, [profile, user?.id]);
+  useEffect(() => {
+    checkoutTouched.current = false;
+    checkoutPrefilledFor.current = null;
+    setSaveCheckoutDetails(false);
+    setEditingSavedCheckout(true);
+    if (stage !== "success") {
+      setCheckout((current) => ({
+        ...current,
+        name: String(user?.user_metadata?.display_name ?? "").trim(),
+        phone: "",
+        area: "",
+        fulfillment: "Delivery",
+        payment: "Cash on Delivery",
+      }));
+    }
+  }, [user?.id]);
+  useEffect(() => {
+    setLockerOpen(false);
+    setAccountPanel(null);
+    setAccountMenuOpen(false);
+  }, [user?.id]);
+  useEffect(() => {
+    if (!user || !profile || profile.id !== user.id || isProfileLoading) return;
+    if (checkoutPrefilledFor.current === user.id) return;
+    checkoutPrefilledFor.current = user.id;
+    if (checkoutTouched.current) return;
+    if (profile.checkoutName && profile.checkoutPhone && profile.checkoutArea) {
+      setCheckout((current) => ({
+        ...current,
+        name: profile.checkoutName ?? current.name,
+        phone: profile.checkoutPhone ?? current.phone,
+        area: profile.checkoutArea ?? current.area,
+        fulfillment:
+          profile.checkoutDelivery === "Pickup" ? "Pickup" : "Delivery",
+      }));
+      setEditingSavedCheckout(false);
+    }
+  }, [isProfileLoading, profile, user?.id]);
   useEffect(() => {
     if (!accountMenuOpen) return;
     const closeOnOutsideClick = (event: PointerEvent) => {
@@ -144,6 +225,30 @@ export default function Storefront() {
     setCart((current) => current.map((item) => item === line ? { ...item, quantity: item.quantity + amount } : item).filter((item) => item.quantity > 0));
   }
   function removeLine(line: CartLine) { setCart((current) => current.filter((item) => item !== line)); }
+  function beginCheckout() {
+    setBuyNowLines(null);
+    setSaveCheckoutDetails(false);
+    setEditingSavedCheckout(!hasSavedCheckout);
+    setCheckoutFieldErrors({});
+    setCartOpen(false);
+    setStage("checkout");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
+  function buyNow(product: Product, text?: string, quantity = 1, color?: string) {
+    setBuyNowLines([{
+      productId: product.id,
+      quantity,
+      customText: product.customizable ? text?.trim() || undefined : undefined,
+      color: product.customizable ? color : undefined,
+    }]);
+    setSaveCheckoutDetails(false);
+    setEditingSavedCheckout(!hasSavedCheckout);
+    setCheckoutFieldErrors({});
+    setQuickView(null);
+    setStage("checkout");
+    setQuickQuantity(1);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
   function openAuth(mode: AuthMode, initialName = "") {
     setAuthInitialName(initialName);
     setAuthMode(mode);
@@ -166,8 +271,12 @@ export default function Storefront() {
   async function handleAccountAction(action: AccountAction) {
     setAccountMenuOpen(false);
     setMobileMenu(false);
-    if (action === "profile" || action === "orders") {
-      setAccountPanel(action);
+    if (action === "profile") {
+      setLockerOpen(true);
+      return;
+    }
+    if (action === "orders") {
+      setAccountPanel("orders");
       return;
     }
     if (action === "favorites") {
@@ -183,6 +292,52 @@ export default function Storefront() {
       if (error) throw error;
     } catch {
       setAuthToast({ mode: "error", message: "We couldn't log out. Please try again." });
+    }
+  }
+  async function saveLockerSettings(settings: LockerSettings) {
+    if (!user || !supabase) return false;
+
+    try {
+      // RLS checks auth.uid() against this ID, so the update can only change this user's profile.
+      const { data, error } = await supabase
+        .from("profiles")
+        .update({
+          display_name: settings.displayName.trim(),
+          avatar_pose: settings.avatarPose,
+          glow_color: settings.glowColor,
+          badge_shape: settings.badgeShape,
+          title: settings.title,
+          updated_at: new Date().toISOString(),
+        })
+        .eq("id", user.id)
+        .select("id")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new Error("The profile row was not found.");
+
+      setProfile((current) => ({
+        id: user.id,
+        displayName: settings.displayName.trim(),
+        avatarPose: settings.avatarPose,
+        glowColor: settings.glowColor,
+        badgeShape: settings.badgeShape,
+        title: settings.title,
+        checkoutName: current?.checkoutName ?? null,
+        checkoutPhone: current?.checkoutPhone ?? null,
+        checkoutArea: current?.checkoutArea ?? null,
+        checkoutDelivery: current?.checkoutDelivery ?? null,
+      }));
+      try {
+        localStorage.setItem(`loot-lab-profile-customized:${user.id}`, "true");
+      } catch {
+        // The saved database choices still work if this browser blocks local storage.
+      }
+      setProfileCustomized(true);
+      setAuthToast({ mode: "locker", message: "Skelly saved! 💀✨" });
+      return true;
+    } catch (error) {
+      console.error("[Supabase profile update error]", error);
+      return false;
     }
   }
   function renderAccountActions(className: string) {
@@ -217,10 +372,15 @@ export default function Storefront() {
       />
       {user && accountPanel && (
         <AccountPanel
-          view={accountPanel}
-          displayName={accountName}
-          email={user.email ?? ""}
           onClose={() => setAccountPanel(null)}
+        />
+      )}
+      {user && (
+        <SkellyLocker
+          open={lockerOpen && !isProfileLoading}
+          initialValues={profileSettings}
+          onClose={() => setLockerOpen(false)}
+          onSave={saveLockerSettings}
         />
       )}
       {authToast && (
@@ -246,11 +406,14 @@ export default function Storefront() {
   );
   function updateCheckout(key: keyof typeof checkout, value: string) {
     setCheckout((current) => ({ ...current, [key]: value }));
+    if (key === "name" || key === "phone" || key === "area" || key === "fulfillment") {
+      checkoutTouched.current = true;
+    }
     if (key === "name" || key === "phone" || key === "area") {
       setCheckoutFieldErrors((current) => current[key] ? { ...current, [key]: undefined } : current);
     }
   }
-  function placeOrder(event: FormEvent<HTMLFormElement>) {
+  async function placeOrder(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const phoneDigits = checkout.phone.replace(/\D/g, "");
     const errors: Partial<Record<"name" | "phone" | "area", string>> = {};
@@ -263,15 +426,60 @@ export default function Storefront() {
     setCheckoutFieldErrors(errors);
     const firstInvalid = (["name", "phone", "area"] as const).find((key) => errors[key]);
     if (firstInvalid) {
+      if (!editingSavedCheckout) setEditingSavedCheckout(true);
       requestAnimationFrame(() => {
-        const field = checkoutFieldRefs.current[firstInvalid];
-        field?.scrollIntoView({ behavior: "smooth", block: "center" });
-        field?.focus({ preventScroll: true });
+        requestAnimationFrame(() => {
+          const field = checkoutFieldRefs.current[firstInvalid];
+          field?.scrollIntoView({ behavior: "smooth", block: "center" });
+          field?.focus({ preventScroll: true });
+        });
       });
       return;
     }
     setOrderRef(`LL-${Date.now().toString(36).toUpperCase().slice(-6)}`);
-    setCart([]); setStage("success"); window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (user && saveCheckoutDetails) {
+      if (!supabase) {
+        setAuthToast({ mode: "error", message: "Your order is placed, but we couldn't save your checkout details." });
+      } else {
+        try {
+          // RLS verifies auth.uid() matches this ID before these saved checkout details can change.
+          const { data, error } = await supabase
+            .from("profiles")
+            .update({
+              checkout_name: checkout.name.trim(),
+              checkout_phone: checkout.phone.trim(),
+              checkout_area: checkout.area,
+              checkout_delivery: checkout.fulfillment,
+              updated_at: new Date().toISOString(),
+            })
+            .eq("id", user.id)
+            .select("id")
+            .maybeSingle();
+          if (error) throw error;
+          if (!data) throw new Error("The profile row was not found.");
+          setProfile((current) => current ? {
+            ...current,
+            checkoutName: checkout.name.trim(),
+            checkoutPhone: checkout.phone.trim(),
+            checkoutArea: checkout.area,
+            checkoutDelivery: checkout.fulfillment,
+          } : current);
+        } catch (error) {
+          console.error("[Supabase checkout details save error]", error);
+          setAuthToast({
+            mode: "error",
+            message: "Your order is placed, but we couldn't save your details. You can try again next time.",
+          });
+        }
+      }
+    }
+
+    if (buyNowLines === null) setCart([]);
+    setBuyNowLines(null);
+    setSaveCheckoutDetails(false);
+    setStage("success");
+    window.scrollTo({ top: 0, behavior: "smooth" });
   }
   function backdropKey(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "Escape") { setQuickView(null); setCartOpen(false); }
@@ -282,28 +490,56 @@ export default function Storefront() {
     <main className="loot">
       <div className="checkout-page">
         <header className="checkout-header">
-          <a className="brand" href="#top" onClick={(event) => { event.preventDefault(); setStage("shop"); }} aria-label="LOOT LAB home" data-testid="link-home-checkout"><LogoMark /><span>LOOT <b>LAB</b></span></a>
+          <a className="brand" href="#top" onClick={(event) => { event.preventDefault(); setBuyNowLines(null); setStage("shop"); }} aria-label="LOOT LAB home" data-testid="link-home-checkout"><LogoMark /><span>LOOT <b>LAB</b></span></a>
           <span className="step">01 / CHECKOUT</span>
         </header>
-        <button className="back-link" type="button" data-testid="button-back-to-shop" onClick={() => setStage("shop")}><ArrowLeft size={16} /> Back to the drop</button>
+        <button className="back-link" type="button" data-testid="button-back-to-shop" onClick={() => { setBuyNowLines(null); setStage("shop"); }}><ArrowLeft size={16} /> Back to the drop</button>
         <div className="checkout-layout">
           <section className="checkout-form">
             <span className="kicker">NO ACCOUNT NEEDED</span><h1>Secure your <em>loot.</em></h1>
             <p>A few details, then your next favorite is on its way.</p>
             <form onSubmit={placeOrder} noValidate>
-              <div className="checkout-fields">
-                <label><span>Your name</span><input ref={(element) => { checkoutFieldRefs.current.name = element; }} id="checkout-name" data-testid="input-checkout-name" autoComplete="name" required aria-invalid={Boolean(checkoutFieldErrors.name)} aria-describedby={checkoutFieldErrors.name ? "checkout-name-error" : undefined} value={checkout.name} onChange={(e) => updateCheckout("name", e.target.value)} placeholder="Name for the order" />{checkoutFieldErrors.name && <small className="field-error" id="checkout-name-error" role="alert">{checkoutFieldErrors.name}</small>}</label>
-                <label><span>Phone number</span><input ref={(element) => { checkoutFieldRefs.current.phone = element; }} id="checkout-phone" data-testid="input-checkout-phone" autoComplete="tel" inputMode="tel" required aria-invalid={Boolean(checkoutFieldErrors.phone)} aria-describedby={checkoutFieldErrors.phone ? "checkout-phone-error" : undefined} value={checkout.phone} onChange={(e) => updateCheckout("phone", e.target.value)} placeholder="+965 5XXX XXXX" />{checkoutFieldErrors.phone && <small className="field-error" id="checkout-phone-error" role="alert">{checkoutFieldErrors.phone}</small>}</label>
-                <label><span>Area in Kuwait</span><select ref={(element) => { checkoutFieldRefs.current.area = element; }} id="checkout-area" data-testid="select-checkout-area" required aria-invalid={Boolean(checkoutFieldErrors.area)} aria-describedby={checkoutFieldErrors.area ? "checkout-area-error" : undefined} value={checkout.area} onChange={(e) => updateCheckout("area", e.target.value)}><option value="" disabled>Select your area</option>{["Salmiya", "Hawally", "Kuwait City", "Farwaniya", "Jahra", "Ahmadi", "Mubarak Al-Kabeer", "Other"].map((area) => <option key={area}>{area}</option>)}</select>{checkoutFieldErrors.area && <small className="field-error" id="checkout-area-error" role="alert">{checkoutFieldErrors.area}</small>}</label>
-              </div>
+              {user && hasSavedCheckout && !editingSavedCheckout ? (
+                <div className="checkout-saved-summary" data-testid="saved-checkout-details">
+                  <span className="kicker">SAVED CHECKOUT DETAILS</span>
+                  <strong>{checkout.name}</strong>
+                  <span>{checkout.phone} · {checkout.area}</span>
+                  <small>{checkout.fulfillment}</small>
+                  <button
+                    className="checkout-edit-details"
+                    type="button"
+                    data-testid="link-edit-checkout-details"
+                    onClick={() => setEditingSavedCheckout(true)}
+                  >
+                    Not you? Edit details
+                  </button>
+                </div>
+              ) : (
+                <div className="checkout-fields">
+                  <label><span>Your name</span><input ref={(element) => { checkoutFieldRefs.current.name = element; }} id="checkout-name" data-testid="input-checkout-name" autoComplete="name" required aria-invalid={Boolean(checkoutFieldErrors.name)} aria-describedby={checkoutFieldErrors.name ? "checkout-name-error" : undefined} value={checkout.name} onChange={(e) => updateCheckout("name", e.target.value)} placeholder="Name for the order" />{checkoutFieldErrors.name && <small className="field-error" id="checkout-name-error" role="alert">{checkoutFieldErrors.name}</small>}</label>
+                  <label><span>Phone number</span><input ref={(element) => { checkoutFieldRefs.current.phone = element; }} id="checkout-phone" data-testid="input-checkout-phone" autoComplete="tel" inputMode="tel" required aria-invalid={Boolean(checkoutFieldErrors.phone)} aria-describedby={checkoutFieldErrors.phone ? "checkout-phone-error" : undefined} value={checkout.phone} onChange={(e) => updateCheckout("phone", e.target.value)} placeholder="+965 5XXX XXXX" />{checkoutFieldErrors.phone && <small className="field-error" id="checkout-phone-error" role="alert">{checkoutFieldErrors.phone}</small>}</label>
+                  <label><span>Area in Kuwait</span><select ref={(element) => { checkoutFieldRefs.current.area = element; }} id="checkout-area" data-testid="select-checkout-area" required aria-invalid={Boolean(checkoutFieldErrors.area)} aria-describedby={checkoutFieldErrors.area ? "checkout-area-error" : undefined} value={checkout.area} onChange={(e) => updateCheckout("area", e.target.value)}><option value="" disabled>Select your area</option>{["Salmiya", "Hawally", "Kuwait City", "Farwaniya", "Jahra", "Ahmadi", "Mubarak Al-Kabeer", "Other"].map((area) => <option key={area}>{area}</option>)}</select>{checkoutFieldErrors.area && <small className="field-error" id="checkout-area-error" role="alert">{checkoutFieldErrors.area}</small>}</label>
+                </div>
+              )}
+              {user && (
+                <label className="save-checkout-toggle" data-testid="save-checkout-details-toggle">
+                  <input
+                    type="checkbox"
+                    checked={saveCheckoutDetails}
+                    onChange={(event) => setSaveCheckoutDetails(event.target.checked)}
+                    data-testid="checkbox-save-checkout-details"
+                  />
+                  <span>Save my details for one-tap checkout next time</span>
+                </label>
+              )}
               <fieldset className="choices"><legend>Get your order</legend><div className="choice-grid">{["Delivery", "Pickup"].map((option) => <button key={option} type="button" className={`choice${checkout.fulfillment === option ? " selected" : ""}`} aria-pressed={checkout.fulfillment === option} data-testid={`button-fulfillment-${option.toLowerCase()}`} onClick={() => updateCheckout("fulfillment", option)}><span className="choice-dot" /><span><b>{option}</b><small>{option === "Delivery" ? "To your Kuwait address" : "Collect it locally"}</small></span></button>)}</div></fieldset>
               <fieldset className="choices"><legend>Payment</legend><div className="choice-grid">{["Cash on Delivery", "KNET"].map((option) => <button key={option} type="button" className={`choice${checkout.payment === option ? " selected" : ""}`} aria-pressed={checkout.payment === option} data-testid={`button-payment-${option.toLowerCase().replaceAll(" ", "-")}`} onClick={() => updateCheckout("payment", option)}><span className="choice-dot" /><span><b>{option}</b><small>{option === "KNET" ? "Selected at confirmation" : "Pay when it arrives"}</small></span></button>)}</div><small className="payment-note">Demo only — no payment is collected or processed here. Payment choice is visual only.</small></fieldset>
               <button className="checkout-btn place-order" type="submit" data-testid="button-place-order"><span>Place Order</span><ArrowRight size={17} /></button>
             </form>
           </section>
-          <aside className="order-summary"><div className="summary-head"><h2>Order summary</h2><span>{count} {count === 1 ? "item" : "items"}</span></div>
-            <ul className="summary-list">{cart.map((line, index) => { const product = products.find((item) => item.id === line.productId); if (!product) return null; return <li key={`${line.productId}-${line.customText}-${index}`} data-testid={`summary-item-${product.id}`}><img src={product.images[0]} alt="" /><span className="summary-product"><b>{product.name}</b>{line.customText && <small>{line.customText} · {line.color}</small>}<small>Qty {line.quantity}</small></span><strong>{money(product.price * line.quantity)}</strong></li>; })}</ul>
-            <div className="summary-total"><span>Subtotal</span><strong>{money(subtotal)}</strong></div><p className="payment-note">Delivery details will be confirmed with you after placing the order.</p>
+          <aside className="order-summary"><div className="summary-head"><h2>Order summary</h2><span>{checkoutCount} {checkoutCount === 1 ? "item" : "items"}</span></div>
+            <ul className="summary-list">{checkoutLines.map((line, index) => { const product = products.find((item) => item.id === line.productId); if (!product) return null; return <li key={`${line.productId}-${line.customText}-${index}`} data-testid={`summary-item-${product.id}`}><img src={product.images[0]} alt="" /><span className="summary-product"><b>{product.name}</b>{line.customText && <small>{line.customText} · {line.color}</small>}<small>Qty {line.quantity}</small></span><strong>{money(product.price * line.quantity)}</strong></li>; })}</ul>
+            <div className="summary-total"><span>Subtotal</span><strong>{money(checkoutSubtotal)}</strong></div><p className="payment-note">Delivery details will be confirmed with you after placing the order.</p>
           </aside>
         </div>
       </div>
@@ -358,7 +594,12 @@ export default function Storefront() {
                     data-testid="button-account-menu"
                     onClick={() => setAccountMenuOpen((open) => !open)}
                   >
-                    <span className="account-avatar">{accountInitial}</span>
+                    <SkellyAvatar
+                      settings={profileSettings}
+                      customized={profileCustomized}
+                      fallbackInitial={accountInitial}
+                      showTitle
+                    />
                     <span className="account-trigger-name">{accountName}</span>
                     <ChevronDown size={14} />
                   </button>
@@ -378,7 +619,14 @@ export default function Storefront() {
             <a href="#custom" data-testid="link-mobile-custom-prints" onClick={() => setMobileMenu(false)}>Custom Prints <ArrowRight size={16} /></a>
             {isAuthReady && (user ? (
               <>
-                <div className="mobile-account-summary"><span className="account-avatar">{accountInitial}</span><span>{accountName}</span></div>
+                <div className="mobile-account-summary">
+                  <SkellyAvatar
+                    settings={profileSettings}
+                    customized={profileCustomized}
+                    fallbackInitial={accountInitial}
+                  />
+                  <span>{accountName}</span>
+                </div>
                 {renderAccountActions("mobile-account-actions")}
               </>
             ) : (
@@ -403,8 +651,8 @@ export default function Storefront() {
       <section className="proof" aria-label="Why LOOT LAB"><div className="proof-intro"><span className="kicker">THE LOOT LAB DIFFERENCE</span><b>Made with purpose.<br />Kept for the long run.</b></div><div className="proof-content"><ul className="proof-personality" aria-label="Brand personality"><li>Bold</li><li>Playful</li><li>Crafted</li></ul><div className="proof-features"><div className="proof-item"><span className="proof-icon"><Printer size={17} /></span><span><b>Printed in Kuwait</b><small>Local from first layer</small></span></div><div className="proof-item"><span className="proof-icon"><Heart size={17} /></span><span><b>Made for your setup</b><small>Original fan-made pieces</small></span></div><div className="proof-item"><span className="proof-icon"><Check size={17} /></span><span><b>Built to be yours</b><small>Personal touches welcome</small></span></div></div></div></section>
       <footer className="footer"><span>© {new Date().getFullYear()} LOOT LAB / MADE IN KUWAIT</span><span>Built Layer by Layer, <i>Loved Level by Level.</i></span><span>LOCAL PRINTS · PLAYER MADE</span></footer>
 
-      {quickView && <div className="overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setQuickView(null); }} onKeyDown={backdropKey}><div className="quick-view" role="dialog" aria-modal="true" aria-labelledby="quick-title" aria-describedby="quick-description" tabIndex={-1} ref={dialogRef}><button className="close-btn" type="button" aria-label="Close product details" data-testid="button-close-quick-view" onClick={() => setQuickView(null)}><X size={19} /></button><div className="quick-gallery"><div className="quick-image"><img src={quickView.images[quickImage]} alt={`${quickView.name} ${quickImage === 0 ? "front view" : "detail view"}`} data-testid="img-quick-view" /></div><div className="thumbs">{quickView.images.map((image, index) => <button className={`thumb${quickImage === index ? " active" : ""}`} key={image} type="button" aria-label={`Show ${index === 0 ? "front" : "detail"} image`} aria-pressed={quickImage === index} data-testid={`button-quick-image-${index}`} onClick={() => setQuickImage(index)}><img src={image} alt="" /></button>)}</div></div><div className="quick-copy"><span className="kicker">{quickView.category.toUpperCase()} / {quickView.badge ?? "LOOT LAB ORIGINAL"}</span><h2 id="quick-title">{quickView.name}</h2><p id="quick-description">{quickView.description}</p>{quickView.customizable && <><label htmlFor="quick-custom-name">Your name <small>{quickName.length}/14</small></label><input id="quick-custom-name" type="text" maxLength={14} placeholder="TYPE YOUR NAME" value={quickName} data-testid="input-quick-name" onChange={(event) => setQuickName(event.target.value)} /><span className="color-label">Choose a print color</span><div className="swatches" role="group" aria-label="Choose custom nameplate color">{colors.map((color) => <button className={`swatch${quickColor === color.name ? " active" : ""}`} key={color.name} type="button" aria-label={`${color.name} print color`} aria-pressed={quickColor === color.name} data-testid={`button-quick-color-${color.name.toLowerCase()}`} onClick={() => setQuickColor(color.name)}><span style={{ backgroundColor: color.value }} /></button>)}</div><div className="plate" style={{ minHeight:65,width:"100%",marginTop:14,borderColor:selectedColor(quickColor).value }}><b style={{fontSize:17,color:selectedColor(quickColor).value}}>{quickName.trim() || "YOUR NAME"}</b></div></>}<div className="quick-price-row"><strong className="price">{money(quickView.price)}</strong><div className="quantity" aria-label="Quantity"><button type="button" aria-label="Decrease quantity" disabled={quickQuantity <= 1} data-testid="button-quick-quantity-decrease" onClick={() => setQuickQuantity((value) => Math.max(1, value - 1))}><Minus size={14} /></button><span data-testid="text-quick-quantity">{quickQuantity}</span><button type="button" aria-label="Increase quantity" data-testid="button-quick-quantity-increase" onClick={() => setQuickQuantity((value) => value + 1)}><Plus size={14} /></button></div></div><button className="quick-add" type="button" disabled={quickView.customizable && !quickName.trim()} data-testid="button-quick-add-to-cart" onClick={() => addToCart(quickView, quickView.customizable ? quickName : undefined, quickQuantity, quickView.customizable ? quickColor : undefined)}><span>Add to Cart</span><span>{money(quickView.price * quickQuantity)}</span></button>{quickView.customizable && !quickName.trim() && <small className="field-hint quick-name-hint" role="status">Type a name to continue</small>}</div></div></div>}
-      {cartOpen && <div className="drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }} onKeyDown={backdropKey}><aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" tabIndex={-1} ref={dialogRef}><div className="drawer-head"><div><span className="kicker">YOUR NEXT FAVORITE</span><h2 id="cart-title">Your bag <small>{count} {count === 1 ? "item" : "items"}</small></h2></div><button className="close-btn" style={{ position:"static" }} type="button" aria-label="Close bag" data-testid="button-close-cart" onClick={() => setCartOpen(false)}><X size={19} /></button></div><div className="drawer-lines">{cart.length ? cart.map((line, index) => { const product = products.find((item) => item.id === line.productId); if (!product) return null; return <div className="cart-line" key={`${line.productId}-${line.customText}-${line.color}-${index}`} data-testid={`cart-item-${product.id}-${index}`}><img src={product.images[0]} alt="" /><div className="line-info"><b>{product.name}</b>{line.customText && <small>{line.customText} · {line.color}</small>}<strong>{money(product.price * line.quantity)}</strong><div className="line-controls"><div className="quantity"><button type="button" aria-label={`Decrease ${product.name} quantity`} data-testid={`button-quantity-decrease-${index}`} onClick={() => updateQuantity(line, -1)}><Minus size={13} /></button><span>{line.quantity}</span><button type="button" aria-label={`Increase ${product.name} quantity`} data-testid={`button-quantity-increase-${index}`} onClick={() => updateQuantity(line, 1)}><Plus size={13} /></button></div><button className="remove" type="button" aria-label={`Remove ${product.name} from bag`} data-testid={`button-remove-cart-${index}`} onClick={() => removeLine(line)}><Trash2 size={13} /> Remove</button></div></div></div>; }) : <div className="cart-empty"><ShoppingBag size={26} /><h3>Your bag is waiting.</h3><p>Add a little loot for your setup.</p></div>}</div><div className="drawer-footer"><div className="subtotal"><span>Subtotal</span><strong data-testid="text-cart-subtotal">{money(subtotal)}</strong></div><button className="checkout-btn" type="button" disabled={!cart.length} data-testid="button-go-checkout" onClick={() => { setCartOpen(false); setStage("checkout"); window.scrollTo({ top:0, behavior:"smooth" }); }}><span>Continue to checkout</span><ArrowRight size={17} /></button><button className="continue" type="button" data-testid="button-continue-shopping" onClick={() => setCartOpen(false)}>Continue shopping</button></div></aside></div>}
+      {quickView && <div className="overlay" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setQuickView(null); }} onKeyDown={backdropKey}><div className="quick-view" role="dialog" aria-modal="true" aria-labelledby="quick-title" aria-describedby="quick-description" tabIndex={-1} ref={dialogRef}><button className="close-btn" type="button" aria-label="Close product details" data-testid="button-close-quick-view" onClick={() => setQuickView(null)}><X size={19} /></button><div className="quick-gallery"><div className="quick-image"><img src={quickView.images[quickImage]} alt={`${quickView.name} ${quickImage === 0 ? "front view" : "detail view"}`} data-testid="img-quick-view" /></div><div className="thumbs">{quickView.images.map((image, index) => <button className={`thumb${quickImage === index ? " active" : ""}`} key={image} type="button" aria-label={`Show ${index === 0 ? "front" : "detail"} image`} aria-pressed={quickImage === index} data-testid={`button-quick-image-${index}`} onClick={() => setQuickImage(index)}><img src={image} alt="" /></button>)}</div></div><div className="quick-copy"><span className="kicker">{quickView.category.toUpperCase()} / {quickView.badge ?? "LOOT LAB ORIGINAL"}</span><h2 id="quick-title">{quickView.name}</h2><p id="quick-description">{quickView.description}</p>{quickView.customizable && <><label htmlFor="quick-custom-name">Your name <small>{quickName.length}/14</small></label><input id="quick-custom-name" type="text" maxLength={14} placeholder="TYPE YOUR NAME" value={quickName} data-testid="input-quick-name" onChange={(event) => setQuickName(event.target.value)} /><span className="color-label">Choose a print color</span><div className="swatches" role="group" aria-label="Choose custom nameplate color">{colors.map((color) => <button className={`swatch${quickColor === color.name ? " active" : ""}`} key={color.name} type="button" aria-label={`${color.name} print color`} aria-pressed={quickColor === color.name} data-testid={`button-quick-color-${color.name.toLowerCase()}`} onClick={() => setQuickColor(color.name)}><span style={{ backgroundColor: color.value }} /></button>)}</div><div className="plate" style={{ minHeight:65,width:"100%",marginTop:14,borderColor:selectedColor(quickColor).value }}><b style={{fontSize:17,color:selectedColor(quickColor).value}}>{quickName.trim() || "YOUR NAME"}</b></div></>}<div className="quick-price-row"><strong className="price">{money(quickView.price)}</strong><div className="quantity" aria-label="Quantity"><button type="button" aria-label="Decrease quantity" disabled={quickQuantity <= 1} data-testid="button-quick-quantity-decrease" onClick={() => setQuickQuantity((value) => Math.max(1, value - 1))}><Minus size={14} /></button><span data-testid="text-quick-quantity">{quickQuantity}</span><button type="button" aria-label="Increase quantity" data-testid="button-quick-quantity-increase" onClick={() => setQuickQuantity((value) => value + 1)}><Plus size={14} /></button></div></div><div className="quick-actions-row"><button className="quick-add" type="button" disabled={quickView.customizable && !quickName.trim()} data-testid="button-quick-add-to-cart" onClick={() => addToCart(quickView, quickView.customizable ? quickName : undefined, quickQuantity, quickView.customizable ? quickColor : undefined)}><span>Add to Cart</span><span>{money(quickView.price * quickQuantity)}</span></button><button className="quick-buy-now" type="button" disabled={quickView.customizable && !quickName.trim()} data-testid="button-quick-buy-now" onClick={() => buyNow(quickView, quickView.customizable ? quickName : undefined, quickQuantity, quickView.customizable ? quickColor : undefined)}><span>Buy now</span><ArrowRight size={15} /></button></div>{quickView.customizable && !quickName.trim() && <small className="field-hint quick-name-hint" role="status">Type a name to continue</small>}</div></div></div>}
+      {cartOpen && <div className="drawer-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setCartOpen(false); }} onKeyDown={backdropKey}><aside className="drawer" role="dialog" aria-modal="true" aria-labelledby="cart-title" tabIndex={-1} ref={dialogRef}><div className="drawer-head"><div><span className="kicker">YOUR NEXT FAVORITE</span><h2 id="cart-title">Your bag <small>{count} {count === 1 ? "item" : "items"}</small></h2></div><button className="close-btn" style={{ position:"static" }} type="button" aria-label="Close bag" data-testid="button-close-cart" onClick={() => setCartOpen(false)}><X size={19} /></button></div><div className="drawer-lines">{cart.length ? cart.map((line, index) => { const product = products.find((item) => item.id === line.productId); if (!product) return null; return <div className="cart-line" key={`${line.productId}-${line.customText}-${line.color}-${index}`} data-testid={`cart-item-${product.id}-${index}`}><img src={product.images[0]} alt="" /><div className="line-info"><b>{product.name}</b>{line.customText && <small>{line.customText} · {line.color}</small>}<strong>{money(product.price * line.quantity)}</strong><div className="line-controls"><div className="quantity"><button type="button" aria-label={`Decrease ${product.name} quantity`} data-testid={`button-quantity-decrease-${index}`} onClick={() => updateQuantity(line, -1)}><Minus size={13} /></button><span>{line.quantity}</span><button type="button" aria-label={`Increase ${product.name} quantity`} data-testid={`button-quantity-increase-${index}`} onClick={() => updateQuantity(line, 1)}><Plus size={13} /></button></div><button className="remove" type="button" aria-label={`Remove ${product.name} from bag`} data-testid={`button-remove-cart-${index}`} onClick={() => removeLine(line)}><Trash2 size={13} /> Remove</button></div></div></div>; }) : <div className="cart-empty"><ShoppingBag size={26} /><h3>Your bag is waiting.</h3><p>Add a little loot for your setup.</p></div>}</div><div className="drawer-footer"><div className="subtotal"><span>Subtotal</span><strong data-testid="text-cart-subtotal">{money(subtotal)}</strong></div><button className="checkout-btn" type="button" disabled={!cart.length} data-testid="button-go-checkout" onClick={beginCheckout}><span>Continue to checkout</span><ArrowRight size={17} /></button><button className="continue" type="button" data-testid="button-continue-shopping" onClick={() => setCartOpen(false)}>Continue shopping</button></div></aside></div>}
       {authLayer}
     </main>
   );
