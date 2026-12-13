@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, Heart, LogOut, Menu, Minus, Package, Pencil, Plus, Printer, Search, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
+import { ArrowLeft, ArrowRight, Check, Heart, LogOut, Menu, Minus, Package, Plus, Printer, Search, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
 import type { Product } from "../products.js";
 import { useProducts } from "../hooks/use-products";
 import { useAuthSession } from "../hooks/use-auth-session";
@@ -85,16 +85,12 @@ export default function Storefront() {
   const [authToast, setAuthToast] = useState<AuthToast | null>(null);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [accountPanel, setAccountPanel] = useState<"orders" | null>(null);
-  const [playerStripCollapsed, setPlayerStripCollapsed] = useState(false);
-  const [playerStripFlowHeight, setPlayerStripFlowHeight] = useState(0);
   const [lockerOpen, setLockerOpen] = useState(false);
   const [showLockerHint, setShowLockerHint] = useState(false);
   const [pendingLockerHintUserId, setPendingLockerHintUserId] = useState<string | null>(null);
   const [saveCheckoutDetails, setSaveCheckoutDetails] = useState(false);
   const [editingSavedCheckout, setEditingSavedCheckout] = useState(true);
   const dialogRef = useRef<HTMLDivElement>(null);
-  const headerRef = useRef<HTMLElement>(null);
-  const playerStripRef = useRef<HTMLElement>(null);
   const previousFocus = useRef<HTMLElement | null>(null);
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const checkoutTouched = useRef(false);
@@ -194,42 +190,6 @@ export default function Storefront() {
     setAccountMenuOpen(false);
     setMobileMenu(false);
   }, [user?.id]);
-  useEffect(() => {
-    if (!isAuthReady || !user) {
-      setPlayerStripCollapsed(false);
-      return;
-    }
-    const header = headerRef.current;
-    const strip = playerStripRef.current;
-    if (!header || !strip) return;
-
-    let expandedHeight = 0;
-    const measureExpandedHeight = () => {
-      const isMobile = window.matchMedia("(max-width: 760px)").matches;
-      const stripHeight = isMobile ? 72 : 96;
-      const stripMargin = showLockerHint ? 48 : isMobile ? 10 : 0;
-      const currentMargin = Number.parseFloat(window.getComputedStyle(strip).marginTop) || 0;
-      setPlayerStripFlowHeight(stripHeight + stripMargin);
-      expandedHeight =
-        header.offsetHeight - strip.offsetHeight - currentMargin + stripHeight + stripMargin;
-    };
-    const updateCollapse = () => {
-      setPlayerStripCollapsed(window.scrollY > expandedHeight);
-    };
-    const updateThresholdOnResize = () => {
-      measureExpandedHeight();
-      updateCollapse();
-    };
-
-    measureExpandedHeight();
-    updateCollapse();
-    window.addEventListener("scroll", updateCollapse, { passive: true });
-    window.addEventListener("resize", updateThresholdOnResize);
-    return () => {
-      window.removeEventListener("scroll", updateCollapse);
-      window.removeEventListener("resize", updateThresholdOnResize);
-    };
-  }, [isAuthReady, showLockerHint, user?.id]);
   useEffect(() => {
     if (!user || !profile || profile.id !== user.id || isProfileLoading) return;
     if (checkoutPrefilledFor.current === user.id) return;
@@ -766,7 +726,7 @@ export default function Storefront() {
 
   return (
     <main className="loot" id="top">
-      <header className="loot-header" ref={headerRef}>
+      <header className="loot-header">
         <div className="header-inner">
           <a className="brand" href="#top" aria-label="LOOT LAB home" data-testid="link-home"><LogoMark /><span>LOOT <b>LAB</b></span></a>
           <nav className="nav-links" aria-label="Main navigation"><a href="#products" data-testid="link-shop">Shop</a><a href="#custom" data-testid="link-custom-prints">Custom Prints</a></nav>
@@ -808,27 +768,6 @@ export default function Storefront() {
             <button className="icon-btn menu-toggle" type="button" aria-label={mobileMenu ? "Close menu" : "Open menu"} aria-expanded={mobileMenu} data-testid="button-mobile-menu" onClick={() => setMobileMenu((open) => !open)}>{mobileMenu ? <X size={20} /> : <Menu size={20} />}</button>
           </div>
         </div>
-        {isAuthReady && user && (
-          <section
-            className={`player-strip${showLockerHint ? " has-locker-hint" : ""}${playerStripCollapsed ? " is-collapsed" : ""}`}
-            ref={playerStripRef}
-            aria-label="Your player profile"
-            aria-hidden={playerStripCollapsed}
-            data-testid="player-strip"
-            style={{ "--player-glow": profileGlowColors[profileSettings.glowColor] } as CSSProperties}
-          >
-            <div className="player-strip-profile">
-              <SkellyAvatar settings={profileSettings} customized fallbackInitial={accountInitial} size={56} testId="img-player-strip-avatar" />
-              <div className="player-strip-copy">
-                <span>Welcome back, <strong>{accountName}</strong></span>
-                <b data-testid="text-player-strip-title">{profileSettings.title}</b>
-              </div>
-            </div>
-            <button className="player-strip-customize" type="button" disabled={playerStripCollapsed} data-testid="button-player-strip-customize" onClick={() => { setAccountMenuOpen(false); setLockerOpen(true); }}>
-              <Pencil size={13} /> Customize
-            </button>
-          </section>
-        )}
         {searchOpen && <form className="search-panel" onSubmit={(event) => { event.preventDefault(); document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" }); }}><Search size={17} aria-hidden="true" /><input aria-label="Search products" autoFocus placeholder="Search the drop..." type="search" value={query} data-testid="input-product-search" onChange={(event) => { const value = event.target.value; setQuery(value); if (value.trim()) document.getElementById("products")?.scrollIntoView({ behavior: "smooth", block: "start" }); }} />{query && <button type="button" data-testid="button-clear-search" onClick={() => setQuery("")}>Clear</button>}<button type="submit" data-testid="button-view-search-results">View results</button></form>}
         {mobileMenu && (
           <nav className="mobile-nav" aria-label="Mobile navigation">
@@ -866,14 +805,40 @@ export default function Storefront() {
           </aside>
         )}
       </header>
-      {isAuthReady && user && (
-        <div
-          className="player-strip-spacer"
-          aria-hidden="true"
-          style={{ height: playerStripCollapsed ? `${playerStripFlowHeight}px` : "0px" }}
-        />
-      )}
-      <section className="hero" aria-labelledby="hero-title"><div className="hero-grid" aria-hidden="true" /><div className="hero-inner"><div className="hero-copy"><span className="eyebrow"><i /> MADE IN KUWAIT, MADE FOR YOUR WORLD</span><h1 id="hero-title">Built Layer by Layer,<br /><em>Loved Level by Level.</em></h1><p>3D-printed decor and merch for gamers and anime fans.</p><div className="hero-actions"><a className="primary-cta" href="#products" data-testid="link-hero-shop">Shop the Drop <ArrowRight size={18} /></a><a className="custom-link" href="#custom" data-testid="link-hero-custom">or design your own <span>→</span></a></div></div><div className="hero-art"><div className="orbit" /><div className="orbit cyan" /><img src="/images/loot-lab-hero-chest.png" alt="Magenta and cyan 3D-printed LOOT LAB treasure chest" /><span className="stamp">PRINTED<br />IN LAYERS</span></div></div></section>
+      <section className="hero" aria-labelledby="hero-title">
+        <div className="hero-grid" aria-hidden="true" />
+        <div className="hero-inner">
+          <div className="hero-copy">
+            <span className="eyebrow" data-testid="text-hero-eyebrow">
+              <i />
+              <span className="eyebrow-copy">
+                {isAuthReady && user ? (
+                  <>
+                    WELCOME BACK, {accountName} ·{" "}
+                    <span style={{ color: profileGlowColors[profileSettings.glowColor] }}>
+                      {profileSettings.title}
+                    </span>
+                  </>
+                ) : (
+                  "MADE IN KUWAIT, MADE FOR YOUR WORLD"
+                )}
+              </span>
+            </span>
+            <h1 id="hero-title">Built Layer by Layer,<br /><em>Loved Level by Level.</em></h1>
+            <p>3D-printed decor and merch for gamers and anime fans.</p>
+            <div className="hero-actions">
+              <a className="primary-cta" href="#products" data-testid="link-hero-shop">Shop the Drop <ArrowRight size={18} /></a>
+              <a className="custom-link" href="#custom" data-testid="link-hero-custom">or design your own <span>→</span></a>
+            </div>
+          </div>
+          <div className="hero-art">
+            <div className="orbit" />
+            <div className="orbit cyan" />
+            <img src="/images/loot-lab-hero-chest.png" alt="Magenta and cyan 3D-printed LOOT LAB treasure chest" />
+            <span className="stamp">PRINTED<br />IN LAYERS</span>
+          </div>
+        </div>
+      </section>
       <section className="section" id="products" aria-label="Shop the drop">
         <div className="section-heading"><div><span className="kicker">LOOT LAB / THE DROP</span><h2>Find your <em>next favorite.</em></h2><p>Freshly printed pieces for your setup.</p></div><span className="piece-count" data-testid="text-product-count">{String(filtered.length).padStart(2, "0")} PIECES</span></div>
         <div className="toolbar"><div className="tabs" role="tablist" aria-label="Filter products by category">{(["All", "Anime", "Gaming"] as const).map((item) => <button key={item} className={`tab${category === item ? " active" : ""}`} type="button" role="tab" aria-selected={category === item} data-testid={`tab-category-${item.toLowerCase()}`} onClick={() => setCategory(item)}>{item}</button>)}</div><span className="results-note">{query ? `RESULTS FOR “${query}”` : "MADE LOCALLY IN KUWAIT"}</span></div>
