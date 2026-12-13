@@ -9,7 +9,14 @@ if (!supabaseUrl || !supabaseAnonKey) {
   );
 }
 
+// The browser client saves the signed-in session so it can be restored after refresh.
 export const supabase =
   supabaseUrl && supabaseAnonKey
-    ? createClient(supabaseUrl, supabaseAnonKey)
+    ? createClient(supabaseUrl, supabaseAnonKey, {
+        auth: {
+          persistSession: true,
+          autoRefreshToken: true,
+          detectSessionInUrl: true,
+        },
+      })
     : null;
