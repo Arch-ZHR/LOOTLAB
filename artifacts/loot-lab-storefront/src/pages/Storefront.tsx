@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { ArrowLeft, ArrowRight, Check, Heart, LogOut, Menu, Minus, Package, Plus, Printer, Search, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, Heart, Lock, LogOut, Menu, Minus, Package, Plus, Printer, Search, ShoppingBag, Trash2, UserRound, X } from "lucide-react";
 import type { Product } from "../products.js";
 import { useCart, type CartLine } from "../hooks/use-cart";
 import { useProducts } from "../hooks/use-products";
@@ -38,12 +38,21 @@ const profileGlowColors: Record<LockerSettings["glowColor"], string> = {
 const lockerHintPendingKey = (userId: string) => `loot-lab-locker-hint-pending:${userId}`;
 const lockerHintSeenKey = (userId: string) => `loot-lab-locker-hint-seen:${userId}`;
 const money = (amount: number) => `KWD ${amount.toFixed(3)}`;
+const stripePendingKey = (sessionId: string) => `loot-lab-pending-stripe:${sessionId}`;
+const initialStage = (): Stage => {
+  if (window.location.pathname === "/checkout") return "checkout";
+  if (window.location.pathname === "/order-success") return "success";
+  return "shop";
+};
+const isCancelledStripeReturn = () =>
+  window.location.pathname === "/checkout" &&
+  new URLSearchParams(window.location.search).get("payment") === "cancelled";
 
 export default function Storefront() {
   const { products, nameplateProduct, status: productsStatus, showLoading, retry } = useProducts();
   // Wait for Supabase to restore the saved session before showing account-only UI.
   const { user, isAuthReady } = useAuthSession();
-  const { cart, setCart, flushAccountCart, clearForLogout } = useCart(user, isAuthReady);
+  const { cart, setCart, flushAccountCart, clearAfterPurchase, clearForLogout } = useCart(user, isAuthReady);
   const { profile, setProfile, isProfileLoading } = useProfile(user, isAuthReady);
   const {
     favoriteIds: favorites,
@@ -70,12 +79,27 @@ export default function Storefront() {
   const [buyNowLines, setBuyNowLines] = useState<CartLine[] | null>(null);
   const [buildName, setBuildName] = useState("");
   const [buildColor, setBuildColor] = useState(colors[0].name);
-  const [stage, setStage] = useState<Stage>("shop");
+  const [stage, setStage] = useState<Stage>(initialStage);
   const [showAll, setShowAll] = useState(false);
   const [orderRef, setOrderRef] = useState("");
   const [orderSaveFailed, setOrderSaveFailed] = useState(false);
+  const [paidCartClearFailed, setPaidCartClearFailed] = useState(false);
   const [checkoutFieldErrors, setCheckoutFieldErrors] = useState<Partial<Record<"name" | "phone" | "area", string>>>({});
-  const [checkout, setCheckout] = useState({ name: "", phone: "", area: "", fulfillment: "Delivery", payment: "Cash on Delivery" });
+  const [checkout, setCheckout] = useState({
+    name: "",
+    phone: "",
+    area: "",
+    fulfillment: "Delivery",
+    payment: isCancelledStripeReturn() ? "Card (Stripe)" : "Cash on Delivery",
+  });
+  const [paymentNotice, setPaymentNotice] = useState(
+    isCancelledStripeReturn() ? "Payment cancelled. Your cart is safe." : "",
+  );
+  const [isStripeRedirecting, setIsStripeRedirecting] = useState(false);
+  const [stripeVerification, setStripeVerification] = useState<
+    "idle" | "loading" | "paid" | "error"
+  >(window.location.pathname === "/order-success" ? "loading" : "idle");
+  const [stripeVerificationMessage, setStripeVerificationMessage] = useState("");
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>("login");
   const [authInitialName, setAuthInitialName] = useState("");
@@ -92,6 +116,9 @@ export default function Storefront() {
   const accountMenuRef = useRef<HTMLDivElement>(null);
   const checkoutTouched = useRef(false);
   const checkoutPrefilledFor = useRef<string | null>(null);
+  const stripeVerificationStarted = useRef<string | null>(null);
+  const clearAfterPurchaseRef = useRef(clearAfterPurchase);
+  clearAfterPurchaseRef.current = clearAfterPurchase;
   const checkoutFieldRefs = useRef<Record<"name" | "phone" | "area", HTMLInputElement | HTMLSelectElement | null>>({
     name: null,
     phone: null,
@@ -176,7 +203,7 @@ export default function Storefront() {
         phone: "",
         area: "",
         fulfillment: "Delivery",
-        payment: "Cash on Delivery",
+        payment: isCancelledStripeReturn() ? "Card (Stripe)" : "Cash on Delivery",
       }));
     }
   }, [user?.id]);
@@ -232,6 +259,133 @@ export default function Storefront() {
     window.addEventListener("keydown", onKey);
     return () => { window.removeEventListener("keydown", onKey); document.body.style.overflow = ""; previousFocus.current?.focus(); };
   }, [quickView, cartOpen]);
+  useEffect(() => {
+    if (window.location.pathname !== "/order-success" || !isAuthReady) return;
+    const sessionId = new URLSearchParams(window.location.search).get("session_id");
+    if (!sessionId) {
+      setStripeVerification("error");
+      setStripeVerificationMessage("We couldn't find this payment. Your cart is still safe.");
+      return;
+    }
+    const paymentSessionId = sessionId;
+    if (stripeVerificationStarted.current === paymentSessionId) return;
+    stripeVerificationStarted.current = paymentSessionId;
+    let active = true;
+
+    async function verifyPayment() {
+      try {
+        const response = await fetch(
+          `/api/verify-session?session_id=${encodeURIComponent(paymentSessionId)}`,
+        );
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || "Payment verification failed.");
+        if (
+          result.paid !== true ||
+          result.currency !== "kwd" ||
+          !Number.isInteger(result.amountTotal) ||
+          !Array.isArray(result.items) ||
+          result.items.length === 0
+        ) {
+          throw new Error("This payment has not been confirmed yet.");
+        }
+
+        const amountTotal = result.amountTotal as number;
+        const verifiedItems = result.items as Array<{
+          productId: string;
+          name: string;
+          price: number;
+          quantity: number;
+          customization: { text: string; color: string } | null;
+        }>;
+        let pending: Record<string, unknown> | null = null;
+        try {
+          const localPending = sessionStorage.getItem(stripePendingKey(paymentSessionId));
+          pending = localPending ? JSON.parse(localPending) : null;
+        } catch {
+          // The verified Stripe session still contains the order and delivery details.
+        }
+        const savedName = typeof pending?.name === "string" ? pending.name : "";
+        const savedPhone = typeof pending?.phone === "string" ? pending.phone : "";
+        const savedArea =
+          typeof pending?.area === "string" ? pending.area : result.area ?? "";
+        const savedFulfillment =
+          typeof pending?.fulfillment === "string"
+            ? pending.fulfillment
+            : result.fulfillment ?? "Delivery";
+
+        if (!active) return;
+        setCheckout((current) => ({
+          ...current,
+          name: savedName || current.name,
+          phone: savedPhone || current.phone,
+          area: savedArea,
+          fulfillment: savedFulfillment,
+          payment: "Card (Stripe)",
+        }));
+        setOrderRef(`LL-${paymentSessionId.slice(-6).toUpperCase()}`);
+        setOrderSaveFailed(false);
+        setPaidCartClearFailed(false);
+
+        if (user && !supabase) {
+          setOrderSaveFailed(true);
+        } else if (user && supabase) {
+          const items = verifiedItems.map((item) => {
+            return {
+              name: item.name,
+              price: item.price,
+              quantity: item.quantity,
+              customization: item.customization,
+              image: `/images/products/${item.productId}-front.webp`,
+            };
+          });
+          try {
+            const { error } = await supabase.from("orders").upsert(
+              {
+                user_id: user.id,
+                order_ref: `LL-${paymentSessionId.slice(-6).toUpperCase()}`,
+                items,
+                subtotal: amountTotal / 1000,
+                area: savedArea || null,
+                delivery_method: savedFulfillment,
+                payment_method: "Card (Stripe)",
+                status: "Paid",
+                stripe_session_id: paymentSessionId,
+              },
+              { onConflict: "stripe_session_id", ignoreDuplicates: true },
+            );
+            if (error) throw error;
+            sessionStorage.removeItem(stripePendingKey(paymentSessionId));
+          } catch (error) {
+            console.error("[Supabase paid order save error]", error);
+            setOrderSaveFailed(true);
+          }
+        } else {
+          sessionStorage.removeItem(stripePendingKey(paymentSessionId));
+        }
+
+        // The server-verified payment is complete; only now clear the saved cart.
+        const cartCleared = await clearAfterPurchaseRef.current();
+        if (!cartCleared) setPaidCartClearFailed(true);
+        setBuyNowLines(null);
+        if (!active) return;
+        setStripeVerification("paid");
+        setStage("success");
+      } catch (error) {
+        if (!active) return;
+        setStripeVerification("error");
+        setStripeVerificationMessage(
+          error instanceof Error
+            ? `${error.message} Your cart is still safe.`
+            : "We couldn't verify this payment. Your cart is still safe.",
+        );
+      }
+    }
+
+    void verifyPayment();
+    return () => {
+      active = false;
+    };
+  }, [isAuthReady, user?.id]);
 
   async function toggleFavorite(id: string) {
     if (pendingFavoriteIds.has(id) || (user && favoritesLoading)) return;
@@ -518,6 +672,7 @@ export default function Storefront() {
   );
   function updateCheckout(key: keyof typeof checkout, value: string) {
     setCheckout((current) => ({ ...current, [key]: value }));
+    if (key === "payment") setPaymentNotice("");
     if (key === "name" || key === "phone" || key === "area" || key === "fulfillment") {
       checkoutTouched.current = true;
     }
@@ -546,6 +701,62 @@ export default function Storefront() {
           field?.focus({ preventScroll: true });
         });
       });
+      return;
+    }
+    if (checkout.payment === "Card (Stripe)") {
+      setIsStripeRedirecting(true);
+      setPaymentNotice("");
+      try {
+        const response = await fetch("/api/create-checkout-session", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            items: checkoutLines.map((line) => ({
+              productId: line.productId,
+              quantity: line.quantity,
+              customText: line.customText,
+              color: line.color,
+            })),
+            customer: {
+              name: checkout.name,
+              phone: checkout.phone,
+              area: checkout.area,
+              fulfillment: checkout.fulfillment,
+            },
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok) {
+          throw new Error(result.error || "We couldn't start card checkout.");
+        }
+        if (
+          typeof result.url !== "string" ||
+          typeof result.sessionId !== "string"
+        ) {
+          throw new Error("We couldn't start card checkout.");
+        }
+        try {
+          sessionStorage.setItem(
+            stripePendingKey(result.sessionId),
+            JSON.stringify({
+              name: checkout.name.trim(),
+              phone: checkout.phone.trim(),
+              area: checkout.area,
+              fulfillment: checkout.fulfillment,
+            }),
+          );
+        } catch {
+          // The server-verified payment and cart remain safe if storage is unavailable.
+        }
+        window.location.assign(result.url);
+      } catch (error) {
+        setIsStripeRedirecting(false);
+        setPaymentNotice(
+          error instanceof Error
+            ? error.message
+            : "We couldn't start card checkout. Please try again.",
+        );
+      }
       return;
     }
     const nextOrderRef = `LL-${Date.now().toString(36).toUpperCase().slice(-6)}`;
@@ -649,10 +860,10 @@ export default function Storefront() {
     <main className="loot">
       <div className="checkout-page">
         <header className="checkout-header">
-          <a className="brand" href="#top" onClick={(event) => { event.preventDefault(); setBuyNowLines(null); setStage("shop"); }} aria-label="LOOT LAB home" data-testid="link-home-checkout"><LogoMark /><span>LOOT <b>LAB</b></span></a>
+          <a className="brand" href="/" onClick={(event) => { event.preventDefault(); window.history.replaceState({}, "", "/"); setBuyNowLines(null); setStage("shop"); }} aria-label="LOOT LAB home" data-testid="link-home-checkout"><LogoMark /><span>LOOT <b>LAB</b></span></a>
           <span className="step">01 / CHECKOUT</span>
         </header>
-        <button className="back-link" type="button" data-testid="button-back-to-shop" onClick={() => { setBuyNowLines(null); setStage("shop"); }}><ArrowLeft size={16} /> Back to the drop</button>
+        <button className="back-link" type="button" data-testid="button-back-to-shop" onClick={() => { window.history.replaceState({}, "", "/"); setBuyNowLines(null); setStage("shop"); }}><ArrowLeft size={16} /> Back to the drop</button>
         <div className="checkout-layout">
           <section className="checkout-form">
             <span className="kicker">NO ACCOUNT NEEDED</span><h1>Secure your <em>loot.</em></h1>
@@ -692,8 +903,10 @@ export default function Storefront() {
                 </label>
               )}
               <fieldset className="choices"><legend>Get your order</legend><div className="choice-grid">{["Delivery", "Pickup"].map((option) => <button key={option} type="button" className={`choice${checkout.fulfillment === option ? " selected" : ""}`} aria-pressed={checkout.fulfillment === option} data-testid={`button-fulfillment-${option.toLowerCase()}`} onClick={() => updateCheckout("fulfillment", option)}><span className="choice-dot" /><span><b>{option}</b><small>{option === "Delivery" ? "To your Kuwait address" : "Collect it locally"}</small></span></button>)}</div></fieldset>
-              <fieldset className="choices"><legend>Payment</legend><div className="choice-grid">{["Cash on Delivery", "KNET"].map((option) => <button key={option} type="button" className={`choice${checkout.payment === option ? " selected" : ""}`} aria-pressed={checkout.payment === option} data-testid={`button-payment-${option.toLowerCase().replaceAll(" ", "-")}`} onClick={() => updateCheckout("payment", option)}><span className="choice-dot" /><span><b>{option}</b><small>{option === "KNET" ? "Selected at confirmation" : "Pay when it arrives"}</small></span></button>)}</div><small className="payment-note">Demo only — no payment is collected or processed here. Payment choice is visual only.</small></fieldset>
-              <button className="checkout-btn place-order" type="submit" data-testid="button-place-order"><span>Place Order</span><ArrowRight size={17} /></button>
+              <fieldset className="choices"><legend>Payment</legend><div className="choice-grid">{["Card (Stripe)", "Cash on Delivery"].map((option) => <button key={option} type="button" className={`choice${checkout.payment === option ? " selected" : ""}`} aria-pressed={checkout.payment === option} data-testid={`button-payment-${option.toLowerCase().replaceAll(" ", "-").replace(/[()]/g, "")}`} onClick={() => updateCheckout("payment", option)}><span className="choice-dot" /><span><b>{option}</b><small>{option === "Card (Stripe)" ? "Secure card checkout" : "Pay when it arrives"}</small></span></button>)}</div></fieldset>
+              <button className="checkout-btn place-order" type="submit" disabled={isStripeRedirecting} data-testid="button-place-order"><span>{isStripeRedirecting ? "Connecting to Stripe..." : checkout.payment === "Card (Stripe)" ? <><Lock size={14} /> Pay securely</> : "Place Order"}</span>{isStripeRedirecting ? <span className="payment-loading" aria-hidden="true" /> : <ArrowRight size={17} />}</button>
+              {checkout.payment === "Card (Stripe)" && <small className="payment-note">You'll pay on Stripe's secure page. Test mode: no real money.</small>}
+              {paymentNotice && <small className="field-error payment-feedback" role="alert">{paymentNotice}</small>}
             </form>
           </section>
           <aside className="order-summary"><div className="summary-head"><h2>Order summary</h2><span>{checkoutCount} {checkoutCount === 1 ? "item" : "items"}</span></div>
@@ -704,16 +917,41 @@ export default function Storefront() {
       </div>
     </main>
   );
+  if (stage === "success" && stripeVerification === "loading") return (
+    <main className="loot">
+      <section className="success">
+        <a className="brand" href="/" aria-label="LOOT LAB home"><LogoMark /><span>LOOT <b>LAB</b></span></a>
+        <div className="success-mark"><span className="payment-loading large" aria-hidden="true" /></div>
+        <span className="kicker">VERIFYING YOUR PAYMENT</span>
+        <h1>Checking your <em>quest.</em></h1>
+        <p>We're confirming your payment with Stripe. Please keep this page open.</p>
+      </section>
+    </main>
+  );
+  if (stage === "success" && stripeVerification === "error") return (
+    <main className="loot">
+      <section className="success">
+        <a className="brand" href="/" aria-label="LOOT LAB home"><LogoMark /><span>LOOT <b>LAB</b></span></a>
+        <div className="success-mark"><X size={28} /></div>
+        <span className="kicker">PAYMENT NOT CONFIRMED</span>
+        <h1>Not quite <em>yet.</em></h1>
+        <p>{stripeVerificationMessage || "We couldn't confirm this payment. Your cart is still safe."}</p>
+        <a className="primary-cta" href="/checkout">Back to checkout <ArrowRight size={17} /></a>
+      </section>
+    </main>
+  );
   if (stage === "success") return (
     <main className="loot">
       <section className="success">
-        <a className="brand" href="#top" onClick={(event) => { event.preventDefault(); setStage("shop"); }} aria-label="LOOT LAB home"><LogoMark /><span>LOOT <b>LAB</b></span></a>
+        <a className="brand" href="/" onClick={(event) => { event.preventDefault(); window.history.replaceState({}, "", "/"); setStage("shop"); }} aria-label="LOOT LAB home"><LogoMark /><span>LOOT <b>LAB</b></span></a>
         <div className="success-mark"><Check size={30} /></div>
         <span className="kicker">QUEST CLEAR / ORDER RECEIVED</span>
+        {stripeVerification === "paid" && <span className="stripe-paid-badge">Paid by card ✓</span>}
         <h1>Quest complete!<br /><em>Your loot is on the way.</em></h1>
-        <p>Thanks, {checkout.name}. The LOOT LAB team will be in touch about your order.</p>
+        <p>Thanks{checkout.name ? `, ${checkout.name}` : ""}. The LOOT LAB team will be in touch about your order.</p>
         <div className="order-ref"><small>ORDER REFERENCE</small><b data-testid="text-order-reference">{orderRef}</b></div>
-        {user && orderSaveFailed && <small className="order-history-save-note" role="status">Couldn't save to your history</small>}
+        {user && orderSaveFailed && <small className="order-history-save-note" role="status">Payment received, but we couldn't save this to your order history yet.</small>}
+        {paidCartClearFailed && <small className="order-history-save-note" role="status">Payment received, but your saved cart couldn't be cleared. Please check it before ordering again.</small>}
         {!user && (
           <div className="success-signup" data-testid="prompt-create-account">
             <p>Save this order &amp; check out faster next time?</p>
@@ -727,7 +965,7 @@ export default function Storefront() {
             </button>
           </div>
         )}
-        <button className="primary-cta" type="button" data-testid="button-return-to-shop" onClick={() => { setStage("shop"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Back to shop <ArrowRight size={17} /></button>
+        <button className="primary-cta" type="button" data-testid="button-return-to-shop" onClick={() => { window.history.replaceState({}, "", "/"); setStage("shop"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>Back to shop <ArrowRight size={17} /></button>
       </section>
       {authLayer}
     </main>

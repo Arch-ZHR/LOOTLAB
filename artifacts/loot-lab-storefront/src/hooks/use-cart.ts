@@ -121,6 +121,7 @@ export function useCart(user: User | null, isAuthReady: boolean): {
   cart: CartLine[];
   setCart: Dispatch<SetStateAction<CartLine[]>>;
   flushAccountCart: () => Promise<boolean>;
+  clearAfterPurchase: () => Promise<boolean>;
   clearForLogout: () => void;
 } {
   const [storedCart, setStoredCart] = useState<CartLine[]>(readGuestCart);
@@ -348,6 +349,61 @@ export function useCart(user: User | null, isAuthReady: boolean): {
     }
   }
 
+  async function clearAfterPurchase() {
+    const userId = user?.id;
+    if (!userId) {
+      writeGuestCart([]);
+      cartRef.current = [];
+      baseCartRef.current = [];
+      setStoredCart([]);
+      return true;
+    }
+
+    const pendingLoad =
+      accountLoadRef.current?.userId === userId
+        ? accountLoadRef.current.promise
+        : null;
+    if (pendingLoad) {
+      try {
+        await pendingLoad;
+      } catch {
+        // Still attempt to clear the account cart after a failed initial read.
+      }
+    }
+
+    if (!supabase) {
+      writeGuestCart([]);
+      cartRef.current = [];
+      baseCartRef.current = [];
+      setStoredCart([]);
+      return false;
+    }
+    try {
+      const { error } = await supabase
+        .from("carts")
+        .upsert(
+          { user_id: userId, items: [], updated_at: new Date().toISOString() },
+          { onConflict: "user_id" },
+        );
+      if (error) throw error;
+      writeGuestCart([]);
+      cartRef.current = [];
+      baseCartRef.current = [];
+      lastSavedRef.current = `${userId}:${cartSignature([])}`;
+      rememberSignature(localWriteSignaturesRef.current, cartSignature([]));
+      setStoredCart([]);
+      setOwnerId(userId);
+      setMode("account");
+      return true;
+    } catch (error) {
+      console.error("[Supabase cart clear error]", error);
+      cartRef.current = [];
+      baseCartRef.current = [];
+      setStoredCart([]);
+      return false;
+    }
+  }
+
   function clearForLogout() {
     writeGuestCart([]);
     setStoredCart([]);
@@ -365,5 +421,11 @@ export function useCart(user: User | null, isAuthReady: boolean): {
         ? storedCart
         : [];
 
-  return { cart, setCart: setStoredCart, flushAccountCart, clearForLogout };
+  return {
+    cart,
+    setCart: setStoredCart,
+    flushAccountCart,
+    clearAfterPurchase,
+    clearForLogout,
+  };
 }
