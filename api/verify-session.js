@@ -1,5 +1,8 @@
 const Stripe = require("stripe");
 
+// Fixed test-mode conversion used to validate Stripe's USD total against KWD prices.
+const KWD_TO_USD = 3.25;
+
 function createHandler({ StripeClient = Stripe, env = process.env } = {}) {
   return async function verifySession(req, res) {
     if (req.method !== "GET") {
@@ -25,43 +28,71 @@ function createHandler({ StripeClient = Stripe, env = process.env } = {}) {
       const session = await stripe.checkout.sessions.retrieve(sessionId, {
         expand: ["line_items.data.price.product"],
       });
-      const paid =
+      let paid =
         session.payment_status === "paid" &&
-        session.currency === "kwd" &&
+        session.currency === "usd" &&
         session.metadata?.checkout_type === "loot_lab_card";
-      const items = paid
-        ? (session.line_items?.data ?? []).map((line) => {
-            const product = line.price?.product;
-            const productMetadata =
-              product && typeof product === "object" ? product.metadata ?? {} : {};
-            const unitAmount = line.price?.unit_amount ?? 0;
-            return {
-              productId: productMetadata.product_id ?? "",
-              name:
-                product && typeof product === "object"
-                  ? product.name
-                  : "LOOT LAB item",
-              price: unitAmount / 1000,
-              quantity: line.quantity ?? 1,
-              customization: productMetadata.custom_text
-                ? {
-                    text: productMetadata.custom_text,
-                    color: productMetadata.color ?? "",
-                  }
-                : null,
-            };
-          })
-        : [];
+      const lines = paid ? session.line_items?.data ?? [] : [];
+      const items = [];
+      let subtotalKwd = 0;
+      let expectedAmountTotal = 0;
+
+      if (paid && lines.length > 0) {
+        for (const line of lines) {
+          const product = line.price?.product;
+          const productMetadata =
+            product && typeof product === "object" ? product.metadata ?? {} : {};
+          const priceKwd = Number(productMetadata.price_kwd);
+          const quantity = line.quantity ?? 0;
+          const expectedUnitAmount = Math.round(priceKwd * KWD_TO_USD * 100);
+          if (
+            typeof productMetadata.product_id !== "string" ||
+            !productMetadata.product_id ||
+            !Number.isFinite(priceKwd) ||
+            priceKwd <= 0 ||
+            !Number.isInteger(quantity) ||
+            quantity < 1 ||
+            line.price?.unit_amount !== expectedUnitAmount
+          ) {
+            throw new Error("Invalid Stripe line item.");
+          }
+
+          subtotalKwd += priceKwd * quantity;
+          expectedAmountTotal += expectedUnitAmount * quantity;
+          items.push({
+            productId: productMetadata.product_id,
+            name: productMetadata.product_name ?? "LOOT LAB item",
+            price: priceKwd,
+            quantity,
+            customization: productMetadata.custom_text
+              ? {
+                  text: productMetadata.custom_text,
+                  color: productMetadata.color ?? "",
+                }
+              : null,
+          });
+        }
+        paid = session.amount_total === expectedAmountTotal;
+      } else if (paid) {
+        paid = false;
+      }
+
+      if (!paid) {
+        items.length = 0;
+        subtotalKwd = 0;
+      }
 
       return res.status(200).json({
         paid,
         amountTotal: session.amount_total,
+        amountTotalKwd: paid ? subtotalKwd : null,
         currency: session.currency,
         area: paid ? session.metadata?.area ?? null : null,
         fulfillment: paid ? session.metadata?.fulfillment ?? null : null,
         items,
       });
-    } catch {
+    } catch (error) {
+      console.error("[Stripe payment verification failed]", error);
       return res.status(400).json({ error: "We couldn't verify this payment." });
     }
   };

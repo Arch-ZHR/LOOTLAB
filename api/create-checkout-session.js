@@ -1,5 +1,7 @@
 const Stripe = require("stripe");
 
+// Fixed test-mode conversion for USD-only Stripe accounts.
+const KWD_TO_USD = 3.25;
 const allowedColors = new Set(["Magenta", "Cyan", "Lilac", "Tangerine"]);
 
 function requestOrigin(req) {
@@ -143,8 +145,8 @@ function createHandler({
 
       const lineItems = items.map((item) => {
         const product = productsBySlug.get(item.productId);
-        const price = Number(product.price);
-        if (!product.name || !Number.isFinite(price) || price <= 0) {
+        const priceKWD = Number(product.price);
+        if (!product.name || !Number.isFinite(priceKWD) || priceKWD <= 0) {
           throw new Error("A product has an invalid price.");
         }
         if (item.customText && !product.customizable) {
@@ -154,20 +156,21 @@ function createHandler({
           throw new Error("Add a name for your custom nameplate.");
         }
 
-        // KWD is charged in fils; round to the nearest 10 fils as requested.
-        const amountInFils = Math.round(price * 100) * 10;
+        const amountInCents = Math.round(priceKWD * KWD_TO_USD * 100);
         return {
           quantity: item.quantity,
           price_data: {
-            currency: "kwd",
-            unit_amount: amountInFils,
+            currency: "usd",
+            unit_amount: amountInCents,
             product_data: {
-              name: product.name,
+              name: `${product.name} (KD ${priceKWD.toFixed(3)})`,
               description: item.customText
                 ? `Name: ${item.customText}${item.color ? ` · Color: ${item.color}` : ""}`
                 : undefined,
               metadata: {
                 product_id: item.productId,
+                product_name: product.name,
+                price_kwd: priceKWD.toFixed(3),
                 custom_text: item.customText,
                 color: item.color,
               },
@@ -188,12 +191,10 @@ function createHandler({
 
       return res.status(200).json({ url: session.url, sessionId: session.id });
     } catch (error) {
-      if (error instanceof SyntaxError) {
-        return res.status(400).json({ error: "The checkout request is invalid." });
-      }
-      const message =
-        error instanceof Error ? error.message : "Unable to start card checkout.";
-      return res.status(400).json({ error: message });
+      console.error("[Stripe checkout session creation failed]", error);
+      return res.status(500).json({
+        error: "Payment couldn't start. Please try again, or choose Cash on Delivery.",
+      });
     }
   };
 }

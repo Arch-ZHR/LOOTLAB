@@ -38,6 +38,7 @@ const profileGlowColors: Record<LockerSettings["glowColor"], string> = {
 const lockerHintPendingKey = (userId: string) => `loot-lab-locker-hint-pending:${userId}`;
 const lockerHintSeenKey = (userId: string) => `loot-lab-locker-hint-seen:${userId}`;
 const money = (amount: number) => `KWD ${amount.toFixed(3)}`;
+const KWD_TO_USD = 3.25;
 const stripePendingKey = (sessionId: string) => `loot-lab-pending-stripe:${sessionId}`;
 const initialStage = (): Stage => {
   if (window.location.pathname === "/checkout") return "checkout";
@@ -142,6 +143,10 @@ export default function Storefront() {
   const checkoutSubtotal = checkoutLines.reduce((sum, line) => {
     const product = products.find((item) => item.id === line.productId);
     return sum + (product?.price ?? 0) * line.quantity;
+  }, 0);
+  const checkoutUsdCents = checkoutLines.reduce((sum, line) => {
+    const product = products.find((item) => item.id === line.productId);
+    return sum + (product ? Math.round(product.price * KWD_TO_USD * 100) * line.quantity : 0);
   }, 0);
   const accountName =
     profile?.displayName.trim() ||
@@ -281,15 +286,17 @@ export default function Storefront() {
         if (!response.ok) throw new Error(result.error || "Payment verification failed.");
         if (
           result.paid !== true ||
-          result.currency !== "kwd" ||
+          result.currency !== "usd" ||
           !Number.isInteger(result.amountTotal) ||
+          typeof result.amountTotalKwd !== "number" ||
+          !Number.isFinite(result.amountTotalKwd) ||
           !Array.isArray(result.items) ||
           result.items.length === 0
         ) {
           throw new Error("This payment has not been confirmed yet.");
         }
 
-        const amountTotal = result.amountTotal as number;
+        const amountTotalKwd = result.amountTotalKwd as number;
         const verifiedItems = result.items as Array<{
           productId: string;
           name: string;
@@ -344,7 +351,7 @@ export default function Storefront() {
                 user_id: user.id,
                 order_ref: `LL-${paymentSessionId.slice(-6).toUpperCase()}`,
                 items,
-                subtotal: amountTotal / 1000,
+                subtotal: amountTotalKwd,
                 area: savedArea || null,
                 delivery_method: savedFulfillment,
                 payment_method: "Card (Stripe)",
@@ -372,12 +379,9 @@ export default function Storefront() {
         setStage("success");
       } catch (error) {
         if (!active) return;
+        console.error("[Stripe payment verification error]", error);
         setStripeVerification("error");
-        setStripeVerificationMessage(
-          error instanceof Error
-            ? `${error.message} Your cart is still safe.`
-            : "We couldn't verify this payment. Your cart is still safe.",
-        );
+        setStripeVerificationMessage("We couldn't verify this payment. Your cart is still safe.");
       }
     }
 
@@ -750,12 +754,9 @@ export default function Storefront() {
         }
         window.location.assign(result.url);
       } catch (error) {
+        console.error("[Stripe checkout session creation error]", error);
         setIsStripeRedirecting(false);
-        setPaymentNotice(
-          error instanceof Error
-            ? error.message
-            : "We couldn't start card checkout. Please try again.",
-        );
+        setPaymentNotice("Payment couldn't start. Please try again, or choose Cash on Delivery.");
       }
       return;
     }
@@ -905,7 +906,7 @@ export default function Storefront() {
               <fieldset className="choices"><legend>Get your order</legend><div className="choice-grid">{["Delivery", "Pickup"].map((option) => <button key={option} type="button" className={`choice${checkout.fulfillment === option ? " selected" : ""}`} aria-pressed={checkout.fulfillment === option} data-testid={`button-fulfillment-${option.toLowerCase()}`} onClick={() => updateCheckout("fulfillment", option)}><span className="choice-dot" /><span><b>{option}</b><small>{option === "Delivery" ? "To your Kuwait address" : "Collect it locally"}</small></span></button>)}</div></fieldset>
               <fieldset className="choices"><legend>Payment</legend><div className="choice-grid">{["Card (Stripe)", "Cash on Delivery"].map((option) => <button key={option} type="button" className={`choice${checkout.payment === option ? " selected" : ""}`} aria-pressed={checkout.payment === option} data-testid={`button-payment-${option.toLowerCase().replaceAll(" ", "-").replace(/[()]/g, "")}`} onClick={() => updateCheckout("payment", option)}><span className="choice-dot" /><span><b>{option}</b><small>{option === "Card (Stripe)" ? "Secure card checkout" : "Pay when it arrives"}</small></span></button>)}</div></fieldset>
               <button className="checkout-btn place-order" type="submit" disabled={isStripeRedirecting} data-testid="button-place-order"><span>{isStripeRedirecting ? "Connecting to Stripe..." : checkout.payment === "Card (Stripe)" ? <><Lock size={14} /> Pay securely</> : "Place Order"}</span>{isStripeRedirecting ? <span className="payment-loading" aria-hidden="true" /> : <ArrowRight size={17} />}</button>
-              {checkout.payment === "Card (Stripe)" && <small className="payment-note">You'll pay on Stripe's secure page. Test mode: no real money.</small>}
+              {checkout.payment === "Card (Stripe)" && <small className="payment-note">Charged as ≈ ${(checkoutUsdCents / 100).toFixed(2)} USD on Stripe's secure page. Test mode: no real money.</small>}
               {paymentNotice && <small className="field-error payment-feedback" role="alert">{paymentNotice}</small>}
             </form>
           </section>
